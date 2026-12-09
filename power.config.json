@@ -1,0 +1,148 @@
+{
+  "version": "1.0",
+  "appId": "bf8b14e8-8fb0-4708-a6b7-829b93a64676",
+  "appDisplayName": "AMP Module",
+  "region": "prod",
+  "environmentId": "9ce6fb09-5b63-e9f4-9185-b707b4b3425e",
+  "description": " ",
+  "buildPath": "./dist",
+  "buildEntryPoint": "index.html",
+  "localAppUrl": "http://localhost:3000",
+  "logoPath": "Default",
+  "connectionReferences": {},
+  "databaseReferences": {
+    "default.cds": {
+      "dataSources": {
+        "programs": {
+          "entitySetName": "amp_programs",
+          "logicalName": "amp_program"
+        },
+        "programstages": {
+          "entitySetName": "amp_programstages",
+          "logicalName": "amp_programstage"
+        },
+        "stagedefinitions": {
+          "entitySetName": "amp_stagedefinitions",
+          "logicalName": "amp_stagedefinition"
+        },
+        "positions": {
+          "entitySetName": "amp_positions",
+          "logicalName": "amp_position"
+        },
+        "employeepositions": {
+          "entitySetName": "amp_employeepositions",
+          "logicalName": "amp_employeeposition"
+        },
+        "employeeprofiles": {
+          "entitySetName": "amp_employeeprofiles",
+          "logicalName": "amp_employeeprofile"
+        },
+        "curricula": {
+          "entitySetName": "amp_curriculums",
+          "logicalName": "amp_curriculum"
+        },
+        "instructors": {
+          "entitySetName": "amp_instructors",
+          "logicalName": "amp_instructor"
+        },
+        "instructorsetups": {
+          "entitySetName": "amp_instructorsetups",
+          "logicalName": "amp_instructorsetup"
+        },
+        "programinstructors": {
+          "entitySetName": "amp_programinstructors",
+          "logicalName": "amp_programinstructor"
+        },
+        "launchplans": {
+          "entitySetName": "amp_launchplans",
+          "logicalName": "amp_launchplan"
+        },
+        "commercials": {
+          "entitySetName": "amp_commercials",
+          "logicalName": "amp_commercial"
+        },
+        "operationalactivities": {
+          "entitySetName": "amp_operationalactivities",
+          "logicalName": "amp_operationalactivity"
+        },
+        "visits_interactions": {
+          "entitySetName": "amp_visits",
+          "logicalName": "amp_visit"
+        },
+        "readinessrecords": {
+          "entitySetName": "amp_readinesses",
+          "logicalName": "amp_readiness"
+        },
+        "deliveries": {
+          "entitySetName": "amp_deliveries",
+          "logicalName": "amp_delivery"
+        },
+        "deliverysessions": {
+          "entitySetName": "amp_deliverysessions",
+          "logicalName": "amp_deliverysession"
+        },
+        "deliveryincidents": {
+          "entitySetName": "amp_incidents",
+          "logicalName": "amp_incident"
+        },
+        "assessments": {
+          "entitySetName": "amp_assessments",
+          "logicalName": "amp_assessment"
+        },
+        "programfinances": {
+          "entitySetName": "amp_finances",
+          "logicalName": "amp_finance"
+        },
+        "graduateoutcomes": {
+          "entitySetName": "amp_graduateoutcomes",
+          "logicalName": "amp_graduateoutcome"
+        },
+        "improvementreviews": {
+          "entitySetName": "amp_improvementreviews",
+          "logicalName": "amp_improvementreview"
+        },
+        "improvementactions": {
+          "entitySetName": "amp_improvementactions",
+          "logicalName": "amp_improvementaction"
+        },
+        "programclosures": {
+          "entitySetName": "amp_closures",
+          "logicalName": "amp_closure"
+        },
+        "academytasks": {
+          "entitySetName": "amp_tasks",
+          "logicalName": "amp_task"
+        },
+        "assignments": {
+          "entitySetName": "amp_assignments",
+          "logicalName": "amp_assignment"
+        },
+        "academydocuments": {
+          "entitySetName": "amp_documents",
+          "logicalName": "amp_document"
+        },
+        "academynotifications": {
+          "entitySetName": "amp_notifications",
+          "logicalName": "amp_notification"
+        },
+        "masterdata": {
+          "entitySetName": "amp_masterdatas",
+          "logicalName": "amp_masterdata"
+        },
+        "users": {
+          "entitySetName": "systemusers",
+          "logicalName": "systemuser"
+        },
+        "accounts": {
+          "entitySetName": "accounts",
+          "logicalName": "account"
+        },
+        "contacts": {
+          "entitySetName": "contacts",
+          "logicalName": "contact"
+        }
+      },
+      "environmentVariableName": ""
+    }
+  }
+}

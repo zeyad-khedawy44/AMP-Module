@@ -1,0 +1,104 @@
+// Typed access to the amp_ data model: tables, fields, choices, entity sets.
+import { choices, tables, type Col, type ColOpts, type ColType, type TableDef } from "./schemaDef";
+
+export const P = "amp";
+export const OPT_BASE = 749320000;
+
+export type TableName =
+  | "program" | "programstage" | "stagedefinition" | "position" | "employeeposition" | "employeeprofile"
+  | "curriculum" | "instructor" | "instructorsetup" | "programinstructor" | "launchplan" | "commercial"
+  | "operationalactivity" | "visit" | "readiness" | "delivery" | "deliverysession" | "incident" | "assessment"
+  | "finance" | "graduateoutcome" | "improvementreview" | "improvementaction" | "closure" | "task"
+  | "assignment" | "document" | "notification" | "masterdata";
+
+export type StdTable = "systemuser" | "account" | "contact";
+export type AnyTable = TableName | StdTable;
+
+const ENTITY_SET_OVERRIDES: Record<string, string> = {
+  amp_curriculum: "amp_curriculums",
+  amp_delivery: "amp_deliveries",
+  amp_readiness: "amp_readinesses",
+  amp_masterdata: "amp_masterdatas",
+  amp_operationalactivity: "amp_operationalactivities",
+  systemuser: "systemusers",
+  account: "accounts",
+  contact: "contacts",
+};
+
+export const logical = (t: AnyTable) => (t === "systemuser" || t === "account" || t === "contact" ? t : `${P}_${t}`);
+export const entitySet = (t: AnyTable) => {
+  const l = logical(t);
+  return ENTITY_SET_OVERRIDES[l] ?? `${l}s`;
+};
+export const pk = (t: AnyTable) => `${logical(t)}id`;
+
+export interface Field {
+  name: string; // logical name incl. prefix (e.g. amp_startdate)
+  short: string; // without prefix
+  label: string;
+  type: ColType;
+  opts: ColOpts;
+  target?: AnyTable; // lookups
+}
+
+const byName = new Map<string, TableDef>(tables.map((t) => [t.name, t]));
+export const tableDef = (t: TableName) => byName.get(t)!;
+
+const toField = (c: Col): Field => {
+  const [short, label, type, opts = {}] = c as [string, string, ColType, ColOpts?];
+  const target = opts.target ? ((opts.target.startsWith("@") ? opts.target.slice(1) : opts.target) as AnyTable) : undefined;
+  return { name: `${P}_${short}`, short, label, type, opts, target };
+};
+
+export function fields(t: TableName): Field[] {
+  const d = tableDef(t);
+  const [pLabel, pLen, pReq] = d.primary;
+  const primary: Field = { name: `${P}_name`, short: "name", label: pLabel, type: "text", opts: { len: pLen, req: !!pReq } };
+  return [primary, ...d.cols.map(toField)];
+}
+export const field = (t: TableName, short: string) => fields(t).find((f) => f.short === short)!;
+
+// ---- Choices -------------------------------------------------------------
+export type ChoiceSet = keyof typeof choices;
+export const choiceOptions = (set: string) => (choices[set] || []).map((label, i) => ({ value: OPT_BASE + i, label }));
+export const choiceValue = (set: string, label: string) => {
+  const i = (choices[set] || []).indexOf(label);
+  if (i < 0) throw new Error(`Unknown choice ${set}.${label}`);
+  return OPT_BASE + i;
+};
+export const choiceLabel = (set: string, value: number | null | undefined) =>
+  value == null ? "" : (choices[set] || [])[value - OPT_BASE] ?? "";
+
+/** Shorthand: C("programstatus", "Planned") -> 749320000 */
+export const C = choiceValue;
+
+// Master data categories used by lookup columns that point at amp_masterdata
+export const MASTER_CATEGORY: Record<string, string> = {
+  programtypeid: "Program Types",
+  specialtyid: "Specialties",
+  regionid: "Regions",
+  venueid: "Venues",
+  sponsorid: "Sponsors",
+  paymentmethodid: "Payment Methods",
+  b2cpaymentmethodid: "Payment Methods",
+  attendeesubtypeid: "Attendee Subtypes",
+};
+
+// ---- Record helpers ------------------------------------------------------
+export type Rec = Record<string, any>;
+const FV = "@OData.Community.Display.V1.FormattedValue";
+
+/** id of a lookup on a record, e.g. lid(rec, "programid") */
+export const lid = (r: Rec | undefined, short: string): string | undefined => r?.[`_${P}_${short}_value`] ?? undefined;
+/** display text of a lookup */
+export const lname = (r: Rec | undefined, short: string): string => r?.[`_${P}_${short}_value${FV}`] ?? "";
+/** formatted value of any column (choice labels, money, dates) */
+export const fmt = (r: Rec | undefined, name: string): string => r?.[`${name}${FV}`] ?? (r?.[name] != null ? String(r[name]) : "");
+/** plain column value by short name */
+export const v = (r: Rec | undefined, short: string) => r?.[`${P}_${short}`];
+export const idOf = (t: AnyTable, r: Rec | undefined): string => r?.[pk(t)];
+export const ownerName = (r: Rec | undefined) => r?.[`_ownerid_value${FV}`] ?? "";
+
+/** OData bind payload for a lookup */
+export const bind = (short: string, target: AnyTable, id: string | null | undefined): Rec =>
+  ({ [`${P}_${short}@odata.bind`]: id ? `/${entitySet(target)}(${id})` : null });

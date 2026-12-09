@@ -1,0 +1,8 @@
+html, body, #root { margin: 0; padding: 0; height: 100%; }
+body { font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, 'Helvetica Neue', sans-serif; background: #F7F5F3; }
+* { box-sizing: border-box; }
+a { color: inherit; }
+@media print {
+  aside, header, nav, .no-print { display: none !important; }
+  main { overflow: visible !important; }
+}

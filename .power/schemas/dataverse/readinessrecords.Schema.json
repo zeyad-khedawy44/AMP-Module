@@ -1,0 +1,747 @@
+{
+  "name": "amp_readiness",
+  "title": "Readiness Records",
+  "schema": {
+    "type": "array",
+    "items": {
+      "type": "object",
+      "x-ms-dataverse-entity": true,
+      "x-ms-dataverse-entityset": "amp_readinesses",
+      "x-ms-dataverse-primary-id": "amp_readinessid",
+      "x-ms-dataverse-primary-name": "amp_name",
+      "properties": {
+        "amp_chkagenda": {
+          "type": "string",
+          "title": "Agenda",
+          "x-ms-dataverse-attribute": "amp_chkagenda",
+          "x-ms-dataverse-type": "BooleanType",
+          "x-ms-schema-name": "amp_chkagenda",
+          "enum": [
+            "No",
+            "Yes"
+          ],
+          "x-ms-enum-values": [
+            0,
+            1
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "0edba678-f3f2-f111-84eb-00224882d001",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "Agenda",
+          "x-ms-optionSetType": "Boolean"
+        },
+        "amp_chkagendaname": {
+          "type": "string",
+          "title": "amp_chkagendaname",
+          "x-ms-dataverse-attribute": "amp_chkagendaname",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "amp_chkagendaName",
+          "x-ms-read-only": true
+        },
+        "amp_chkattendees": {
+          "type": "string",
+          "title": "Attendees Communicated",
+          "x-ms-dataverse-attribute": "amp_chkattendees",
+          "x-ms-dataverse-type": "BooleanType",
+          "x-ms-schema-name": "amp_chkattendees",
+          "enum": [
+            "No",
+            "Yes"
+          ],
+          "x-ms-enum-values": [
+            0,
+            1
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "60aaed84-f3f2-f111-84eb-00224882d001",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "Attendees Communicated",
+          "x-ms-optionSetType": "Boolean"
+        },
+        "amp_chkattendeesname": {
+          "type": "string",
+          "title": "amp_chkattendeesname",
+          "x-ms-dataverse-attribute": "amp_chkattendeesname",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "amp_chkattendeesName",
+          "x-ms-read-only": true
+        },
+        "amp_chkavtest": {
+          "type": "string",
+          "title": "AV Test",
+          "x-ms-dataverse-attribute": "amp_chkavtest",
+          "x-ms-dataverse-type": "BooleanType",
+          "x-ms-schema-name": "amp_chkavtest",
+          "enum": [
+            "No",
+            "Yes"
+          ],
+          "x-ms-enum-values": [
+            0,
+            1
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "71aaed84-f3f2-f111-84eb-00224882d001",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "AV Test",
+          "x-ms-optionSetType": "Boolean"
+        },
+        "amp_chkavtestname": {
+          "type": "string",
+          "title": "amp_chkavtestname",
+          "x-ms-dataverse-attribute": "amp_chkavtestname",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "amp_chkavtestName",
+          "x-ms-read-only": true
+        },
+        "amp_chkfinance": {
+          "type": "string",
+          "title": "Finance Clearance",
+          "x-ms-dataverse-attribute": "amp_chkfinance",
+          "x-ms-dataverse-type": "BooleanType",
+          "x-ms-schema-name": "amp_chkfinance",
+          "enum": [
+            "No",
+            "Yes"
+          ],
+          "x-ms-enum-values": [
+            0,
+            1
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "6caaed84-f3f2-f111-84eb-00224882d001",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "Finance Clearance",
+          "x-ms-optionSetType": "Boolean"
+        },
+        "amp_chkfinancename": {
+          "type": "string",
+          "title": "amp_chkfinancename",
+          "x-ms-dataverse-attribute": "amp_chkfinancename",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "amp_chkfinanceName",
+          "x-ms-read-only": true
+        },
+        "amp_chkinstructorcontract": {
+          "type": "string",
+          "title": "Instructor Contract",
+          "x-ms-dataverse-attribute": "amp_chkinstructorcontract",
+          "x-ms-dataverse-type": "BooleanType",
+          "x-ms-schema-name": "amp_chkinstructorcontract",
+          "enum": [
+            "No",
+            "Yes"
+          ],
+          "x-ms-enum-values": [
+            0,
+            1
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "91bebb7e-f3f2-f111-84eb-00224882d001",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "Instructor Contract",
+          "x-ms-optionSetType": "Boolean"
+        },
+        "amp_chkinstructorcontractname": {
+          "type": "string",
+          "title": "amp_chkinstructorcontractname",
+          "x-ms-dataverse-attribute": "amp_chkinstructorcontractname",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "amp_chkinstructorcontractName",
+          "x-ms-read-only": true
+        },
+        "amp_chkmaterials": {
+          "type": "string",
+          "title": "Materials",
+          "x-ms-dataverse-attribute": "amp_chkmaterials",
+          "x-ms-dataverse-type": "BooleanType",
+          "x-ms-schema-name": "amp_chkmaterials",
+          "enum": [
+            "No",
+            "Yes"
+          ],
+          "x-ms-enum-values": [
+            0,
+            1
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "9bbebb7e-f3f2-f111-84eb-00224882d001",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "Materials",
+          "x-ms-optionSetType": "Boolean"
+        },
+        "amp_chkmaterialsname": {
+          "type": "string",
+          "title": "amp_chkmaterialsname",
+          "x-ms-dataverse-attribute": "amp_chkmaterialsname",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "amp_chkmaterialsName",
+          "x-ms-read-only": true
+        },
+        "amp_chksponsor": {
+          "type": "string",
+          "title": "Sponsor Confirmed",
+          "x-ms-dataverse-attribute": "amp_chksponsor",
+          "x-ms-dataverse-type": "BooleanType",
+          "x-ms-schema-name": "amp_chksponsor",
+          "enum": [
+            "No",
+            "Yes"
+          ],
+          "x-ms-enum-values": [
+            0,
+            1
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "67aaed84-f3f2-f111-84eb-00224882d001",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "Sponsor Confirmed",
+          "x-ms-optionSetType": "Boolean"
+        },
+        "amp_chksponsorname": {
+          "type": "string",
+          "title": "amp_chksponsorname",
+          "x-ms-dataverse-attribute": "amp_chksponsorname",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "amp_chksponsorName",
+          "x-ms-read-only": true
+        },
+        "amp_chkvenue": {
+          "type": "string",
+          "title": "Venue",
+          "x-ms-dataverse-attribute": "amp_chkvenue",
+          "x-ms-dataverse-type": "BooleanType",
+          "x-ms-schema-name": "amp_chkvenue",
+          "enum": [
+            "No",
+            "Yes"
+          ],
+          "x-ms-enum-values": [
+            0,
+            1
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "96bebb7e-f3f2-f111-84eb-00224882d001",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "Venue",
+          "x-ms-optionSetType": "Boolean"
+        },
+        "amp_chkvenuename": {
+          "type": "string",
+          "title": "amp_chkvenuename",
+          "x-ms-dataverse-attribute": "amp_chkvenuename",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "amp_chkvenueName",
+          "x-ms-read-only": true
+        },
+        "amp_comment": {
+          "type": "string",
+          "title": "Comment",
+          "x-ms-dataverse-attribute": "amp_comment",
+          "x-ms-dataverse-type": "MemoType",
+          "x-ms-schema-name": "amp_comment",
+          "maxLength": 4000
+        },
+        "amp_conditions": {
+          "type": "string",
+          "title": "Conditions",
+          "x-ms-dataverse-attribute": "amp_conditions",
+          "x-ms-dataverse-type": "MemoType",
+          "x-ms-schema-name": "amp_conditions",
+          "maxLength": 4000
+        },
+        "amp_decidedbyid": {
+          "type": "string",
+          "title": "Decided By",
+          "x-ms-dataverse-attribute": "amp_decidedbyid",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "amp_decidedbyid"
+        },
+        "amp_decidedbyidname": {
+          "type": "string",
+          "title": "amp_decidedbyidname",
+          "x-ms-dataverse-attribute": "amp_decidedbyidname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_decidedbyidName",
+          "x-ms-read-only": true,
+          "maxLength": 200
+        },
+        "amp_decidedbyidyominame": {
+          "type": "string",
+          "title": "amp_decidedbyidyominame",
+          "x-ms-dataverse-attribute": "amp_decidedbyidyominame",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_decidedbyidYomiName",
+          "x-ms-read-only": true,
+          "maxLength": 200
+        },
+        "amp_decision": {
+          "type": "string",
+          "title": "Readiness Decision",
+          "x-ms-dataverse-attribute": "amp_decision",
+          "x-ms-dataverse-type": "PicklistType",
+          "x-ms-schema-name": "amp_decision",
+          "enum": [
+            "Go",
+            "Conditional Go",
+            "No-Go"
+          ],
+          "x-ms-enum-values": [
+            749320000,
+            749320001,
+            749320002
+          ],
+          "Color": [
+            null,
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "e6755845-eef2-f111-84eb-00224882d001",
+          "x-ms-isGlobal": true,
+          "x-ms-optionsetdisplayname": "Readiness Decision",
+          "x-ms-optionSetType": "Picklist"
+        },
+        "amp_decisionname": {
+          "type": "string",
+          "title": "amp_decisionname",
+          "x-ms-dataverse-attribute": "amp_decisionname",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "amp_decisionName",
+          "x-ms-read-only": true
+        },
+        "amp_name": {
+          "type": "string",
+          "title": "Name",
+          "x-ms-dataverse-attribute": "amp_name",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_name",
+          "x-ms-dataverse-primary-name": true,
+          "maxLength": 200
+        },
+        "amp_preparedbyid": {
+          "type": "string",
+          "title": "Prepared By",
+          "x-ms-dataverse-attribute": "amp_preparedbyid",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "amp_preparedbyid"
+        },
+        "amp_preparedbyidname": {
+          "type": "string",
+          "title": "amp_preparedbyidname",
+          "x-ms-dataverse-attribute": "amp_preparedbyidname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_preparedbyidName",
+          "x-ms-read-only": true,
+          "maxLength": 200
+        },
+        "amp_preparedbyidyominame": {
+          "type": "string",
+          "title": "amp_preparedbyidyominame",
+          "x-ms-dataverse-attribute": "amp_preparedbyidyominame",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_preparedbyidYomiName",
+          "x-ms-read-only": true,
+          "maxLength": 200
+        },
+        "amp_programid": {
+          "type": "string",
+          "title": "Program",
+          "x-ms-dataverse-attribute": "amp_programid",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "amp_programid",
+          "required": true
+        },
+        "amp_programidname": {
+          "type": "string",
+          "title": "amp_programidname",
+          "x-ms-dataverse-attribute": "amp_programidname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_programidName",
+          "x-ms-read-only": true,
+          "maxLength": 200
+        },
+        "amp_readinessid": {
+          "type": "string",
+          "title": "Readiness",
+          "x-ms-dataverse-attribute": "amp_readinessid",
+          "x-ms-dataverse-type": "UniqueidentifierType",
+          "x-ms-schema-name": "amp_readinessId",
+          "x-ms-dataverse-primary-id": true,
+          "required": true,
+          "x-ms-keyType": "primary"
+        },
+        "amp_recordstatus": {
+          "type": "string",
+          "title": "Record Status",
+          "x-ms-dataverse-attribute": "amp_recordstatus",
+          "x-ms-dataverse-type": "PicklistType",
+          "x-ms-schema-name": "amp_recordstatus",
+          "enum": [
+            "Draft",
+            "Submitted",
+            "Ready for Manager",
+            "Completed",
+            "Returned"
+          ],
+          "x-ms-enum-values": [
+            749320000,
+            749320001,
+            749320002,
+            749320003,
+            749320004
+          ],
+          "Color": [
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "1c512b3f-eef2-f111-84eb-00224882d001",
+          "x-ms-isGlobal": true,
+          "x-ms-optionsetdisplayname": "Record Status",
+          "x-ms-optionSetType": "Picklist"
+        },
+        "amp_recordstatusname": {
+          "type": "string",
+          "title": "amp_recordstatusname",
+          "x-ms-dataverse-attribute": "amp_recordstatusname",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "amp_recordstatusName",
+          "x-ms-read-only": true
+        },
+        "createdby": {
+          "type": "string",
+          "title": "Created By",
+          "x-ms-dataverse-attribute": "createdby",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "CreatedBy",
+          "x-ms-read-only": true
+        },
+        "createdbyname": {
+          "type": "string",
+          "title": "createdbyname",
+          "x-ms-dataverse-attribute": "createdbyname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "CreatedByName",
+          "x-ms-read-only": true,
+          "maxLength": 100
+        },
+        "createdbyyominame": {
+          "type": "string",
+          "title": "createdbyyominame",
+          "x-ms-dataverse-attribute": "createdbyyominame",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "CreatedByYomiName",
+          "x-ms-read-only": true,
+          "required": true,
+          "maxLength": 100
+        },
+        "createdon": {
+          "type": "string",
+          "title": "Created On",
+          "x-ms-dataverse-attribute": "createdon",
+          "x-ms-dataverse-type": "DateTimeType",
+          "x-ms-schema-name": "CreatedOn",
+          "x-ms-read-only": true
+        },
+        "createdonbehalfby": {
+          "type": "string",
+          "title": "Created By (Delegate)",
+          "x-ms-dataverse-attribute": "createdonbehalfby",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "CreatedOnBehalfBy",
+          "x-ms-read-only": true
+        },
+        "createdonbehalfbyname": {
+          "type": "string",
+          "title": "createdonbehalfbyname",
+          "x-ms-dataverse-attribute": "createdonbehalfbyname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "CreatedOnBehalfByName",
+          "x-ms-read-only": true,
+          "maxLength": 100
+        },
+        "createdonbehalfbyyominame": {
+          "type": "string",
+          "title": "createdonbehalfbyyominame",
+          "x-ms-dataverse-attribute": "createdonbehalfbyyominame",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "CreatedOnBehalfByYomiName",
+          "x-ms-read-only": true,
+          "required": true,
+          "maxLength": 100
+        },
+        "importsequencenumber": {
+          "type": "string",
+          "title": "Import Sequence Number",
+          "x-ms-dataverse-attribute": "importsequencenumber",
+          "x-ms-dataverse-type": "IntegerType",
+          "x-ms-schema-name": "ImportSequenceNumber"
+        },
+        "modifiedby": {
+          "type": "string",
+          "title": "Modified By",
+          "x-ms-dataverse-attribute": "modifiedby",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "ModifiedBy",
+          "x-ms-read-only": true
+        },
+        "modifiedbyname": {
+          "type": "string",
+          "title": "modifiedbyname",
+          "x-ms-dataverse-attribute": "modifiedbyname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "ModifiedByName",
+          "x-ms-read-only": true,
+          "maxLength": 100
+        },
+        "modifiedbyyominame": {
+          "type": "string",
+          "title": "modifiedbyyominame",
+          "x-ms-dataverse-attribute": "modifiedbyyominame",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "ModifiedByYomiName",
+          "x-ms-read-only": true,
+          "required": true,
+          "maxLength": 100
+        },
+        "modifiedon": {
+          "type": "string",
+          "title": "Modified On",
+          "x-ms-dataverse-attribute": "modifiedon",
+          "x-ms-dataverse-type": "DateTimeType",
+          "x-ms-schema-name": "ModifiedOn",
+          "x-ms-read-only": true
+        },
+        "modifiedonbehalfby": {
+          "type": "string",
+          "title": "Modified By (Delegate)",
+          "x-ms-dataverse-attribute": "modifiedonbehalfby",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "ModifiedOnBehalfBy",
+          "x-ms-read-only": true
+        },
+        "modifiedonbehalfbyname": {
+          "type": "string",
+          "title": "modifiedonbehalfbyname",
+          "x-ms-dataverse-attribute": "modifiedonbehalfbyname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "ModifiedOnBehalfByName",
+          "x-ms-read-only": true,
+          "maxLength": 100
+        },
+        "modifiedonbehalfbyyominame": {
+          "type": "string",
+          "title": "modifiedonbehalfbyyominame",
+          "x-ms-dataverse-attribute": "modifiedonbehalfbyyominame",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "ModifiedOnBehalfByYomiName",
+          "x-ms-read-only": true,
+          "required": true,
+          "maxLength": 100
+        },
+        "overriddencreatedon": {
+          "type": "string",
+          "title": "Record Created On",
+          "x-ms-dataverse-attribute": "overriddencreatedon",
+          "x-ms-dataverse-type": "DateTimeType",
+          "x-ms-schema-name": "OverriddenCreatedOn"
+        },
+        "ownerid": {
+          "type": "string",
+          "title": "Owner",
+          "x-ms-dataverse-attribute": "ownerid",
+          "x-ms-dataverse-type": "OwnerType",
+          "x-ms-schema-name": "OwnerId",
+          "required": true
+        },
+        "owneridname": {
+          "type": "string",
+          "title": "owneridname",
+          "x-ms-dataverse-attribute": "owneridname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "OwnerIdName",
+          "x-ms-read-only": true,
+          "required": true,
+          "maxLength": 100
+        },
+        "owneridtype": {
+          "type": "string",
+          "title": "owneridtype",
+          "x-ms-dataverse-attribute": "owneridtype",
+          "x-ms-dataverse-type": "EntityNameType",
+          "x-ms-schema-name": "OwnerIdType",
+          "required": true
+        },
+        "owneridyominame": {
+          "type": "string",
+          "title": "owneridyominame",
+          "x-ms-dataverse-attribute": "owneridyominame",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "OwnerIdYomiName",
+          "x-ms-read-only": true,
+          "required": true,
+          "maxLength": 100
+        },
+        "owningbusinessunit": {
+          "type": "string",
+          "title": "Owning Business Unit",
+          "x-ms-dataverse-attribute": "owningbusinessunit",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "OwningBusinessUnit",
+          "x-ms-read-only": true
+        },
+        "owningbusinessunitname": {
+          "type": "string",
+          "title": "owningbusinessunitname",
+          "x-ms-dataverse-attribute": "owningbusinessunitname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "OwningBusinessUnitName",
+          "x-ms-read-only": true,
+          "required": true,
+          "maxLength": 100
+        },
+        "owningteam": {
+          "type": "string",
+          "title": "Owning Team",
+          "x-ms-dataverse-attribute": "owningteam",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "OwningTeam",
+          "x-ms-read-only": true
+        },
+        "owninguser": {
+          "type": "string",
+          "title": "Owning User",
+          "x-ms-dataverse-attribute": "owninguser",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "OwningUser",
+          "x-ms-read-only": true
+        },
+        "statecode": {
+          "type": "string",
+          "title": "Status",
+          "x-ms-dataverse-attribute": "statecode",
+          "x-ms-dataverse-type": "StateType",
+          "x-ms-schema-name": "statecode",
+          "required": true,
+          "enum": [
+            "Active",
+            "Inactive"
+          ],
+          "x-ms-enum-values": [
+            0,
+            1
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "a099d156-f0f2-f111-84eb-00224882d001",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "Status",
+          "x-ms-optionSetType": "State"
+        },
+        "statecodename": {
+          "type": "string",
+          "title": "statecodename",
+          "x-ms-dataverse-attribute": "statecodename",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "statecodeName",
+          "x-ms-read-only": true
+        },
+        "statuscode": {
+          "type": "string",
+          "title": "Status Reason",
+          "x-ms-dataverse-attribute": "statuscode",
+          "x-ms-dataverse-type": "StatusType",
+          "x-ms-schema-name": "statuscode",
+          "enum": [
+            "Active",
+            "Inactive"
+          ],
+          "x-ms-enum-values": [
+            1,
+            2
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "aa99d156-f0f2-f111-84eb-00224882d001",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "Status Reason",
+          "x-ms-optionSetType": "Status"
+        },
+        "statuscodename": {
+          "type": "string",
+          "title": "statuscodename",
+          "x-ms-dataverse-attribute": "statuscodename",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "statuscodeName",
+          "x-ms-read-only": true
+        },
+        "timezoneruleversionnumber": {
+          "type": "string",
+          "title": "Time Zone Rule Version Number",
+          "x-ms-dataverse-attribute": "timezoneruleversionnumber",
+          "x-ms-dataverse-type": "IntegerType",
+          "x-ms-schema-name": "TimeZoneRuleVersionNumber"
+        },
+        "utcconversiontimezonecode": {
+          "type": "string",
+          "title": "UTC Conversion Time Zone Code",
+          "x-ms-dataverse-attribute": "utcconversiontimezonecode",
+          "x-ms-dataverse-type": "IntegerType",
+          "x-ms-schema-name": "UTCConversionTimeZoneCode"
+        },
+        "versionnumber": {
+          "type": "string",
+          "title": "Version Number",
+          "x-ms-dataverse-attribute": "versionnumber",
+          "x-ms-dataverse-type": "BigIntType",
+          "x-ms-schema-name": "VersionNumber",
+          "x-ms-read-only": true
+        }
+      },
+      "required": [
+        "amp_programid",
+        "amp_readinessid",
+        "createdbyyominame",
+        "createdonbehalfbyyominame",
+        "modifiedbyyominame",
+        "modifiedonbehalfbyyominame",
+        "ownerid",
+        "owneridname",
+        "owneridtype",
+        "owneridyominame",
+        "owningbusinessunitname",
+        "statecode"
+      ]
+    }
+  }
+}
