@@ -10,6 +10,133 @@
       "x-ms-dataverse-primary-id": "amp_programid",
       "x-ms-dataverse-primary-name": "amp_name",
       "properties": {
+        "amp_agreedvenueoptionid": {
+          "type": "string",
+          "title": "Agreed Venue",
+          "x-ms-dataverse-attribute": "amp_agreedvenueoptionid",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "amp_agreedvenueoptionid"
+        },
+        "amp_agreedvenueoptionidname": {
+          "type": "string",
+          "title": "amp_agreedvenueoptionidname",
+          "x-ms-dataverse-attribute": "amp_agreedvenueoptionidname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_agreedvenueoptionidName",
+          "x-ms-read-only": true,
+          "maxLength": 300
+        },
+        "amp_attendedcount": {
+          "type": "string",
+          "title": "Attended Count",
+          "x-ms-dataverse-attribute": "amp_attendedcount",
+          "x-ms-dataverse-type": "IntegerType",
+          "x-ms-schema-name": "amp_attendedcount"
+        },
+        "amp_badgetemplate": {
+          "type": "string",
+          "title": "Badge Template",
+          "x-ms-dataverse-attribute": "amp_badgetemplate",
+          "x-ms-dataverse-type": "FileType",
+          "x-ms-schema-name": "amp_badgetemplate",
+          "x-ms-read-only": true
+        },
+        "amp_badgetemplate_name": {
+          "type": "string",
+          "title": "amp_badgetemplate_name",
+          "x-ms-dataverse-attribute": "amp_badgetemplate_name",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_badgetemplate_Name",
+          "x-ms-read-only": true,
+          "maxLength": 200
+        },
+        "amp_certificaterule": {
+          "type": "string",
+          "title": "Certificate Rule",
+          "x-ms-dataverse-attribute": "amp_certificaterule",
+          "x-ms-dataverse-type": "PicklistType",
+          "x-ms-schema-name": "amp_certificaterule",
+          "enum": [
+            "Survey only",
+            "Survey + entry scan"
+          ],
+          "x-ms-enum-values": [
+            749320000,
+            749320001
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "b1d501c4-f1f6-f111-a2d0-00224882d001",
+          "x-ms-isGlobal": true,
+          "x-ms-optionsetdisplayname": "Certificate Rule",
+          "x-ms-optionSetType": "Picklist"
+        },
+        "amp_certificaterulename": {
+          "type": "string",
+          "title": "amp_certificaterulename",
+          "x-ms-dataverse-attribute": "amp_certificaterulename",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "amp_certificateruleName",
+          "x-ms-read-only": true
+        },
+        "amp_certificatetemplate": {
+          "type": "string",
+          "title": "Certificate Template",
+          "x-ms-dataverse-attribute": "amp_certificatetemplate",
+          "x-ms-dataverse-type": "FileType",
+          "x-ms-schema-name": "amp_certificatetemplate",
+          "x-ms-read-only": true
+        },
+        "amp_certificatetemplate_name": {
+          "type": "string",
+          "title": "amp_certificatetemplate_name",
+          "x-ms-dataverse-attribute": "amp_certificatetemplate_name",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_certificatetemplate_Name",
+          "x-ms-read-only": true,
+          "maxLength": 200
+        },
+        "amp_city": {
+          "type": "string",
+          "title": "City",
+          "x-ms-dataverse-attribute": "amp_city",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_city",
+          "maxLength": 100
+        },
+        "amp_country": {
+          "type": "string",
+          "title": "Country",
+          "x-ms-dataverse-attribute": "amp_country",
+          "x-ms-dataverse-type": "PicklistType",
+          "x-ms-schema-name": "amp_country",
+          "enum": [
+            "Egypt",
+            "KSA"
+          ],
+          "x-ms-enum-values": [
+            749320000,
+            749320001
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "896494bd-f1f6-f111-a2d0-00224882d001",
+          "x-ms-isGlobal": true,
+          "x-ms-optionsetdisplayname": "Country",
+          "x-ms-optionSetType": "Picklist"
+        },
+        "amp_countryname": {
+          "type": "string",
+          "title": "amp_countryname",
+          "x-ms-dataverse-attribute": "amp_countryname",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "amp_countryName",
+          "x-ms-read-only": true
+        },
         "amp_currentstageid": {
           "type": "string",
           "title": "Current Stage",
@@ -42,6 +169,41 @@
           "x-ms-dataverse-type": "DateTimeType",
           "x-ms-schema-name": "amp_enddate",
           "required": true
+        },
+        "amp_entity": {
+          "type": "string",
+          "title": "Entity",
+          "x-ms-dataverse-attribute": "amp_entity",
+          "x-ms-dataverse-type": "PicklistType",
+          "x-ms-schema-name": "amp_entity",
+          "required": true,
+          "enum": [
+            "Academy",
+            "Conference",
+            "Shared"
+          ],
+          "x-ms-enum-values": [
+            749320000,
+            749320001,
+            749320002
+          ],
+          "Color": [
+            null,
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "7a6494bd-f1f6-f111-a2d0-00224882d001",
+          "x-ms-isGlobal": true,
+          "x-ms-optionsetdisplayname": "Entity",
+          "x-ms-optionSetType": "Picklist"
+        },
+        "amp_entityname": {
+          "type": "string",
+          "title": "amp_entityname",
+          "x-ms-dataverse-attribute": "amp_entityname",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "amp_entityName",
+          "x-ms-read-only": true
         },
         "amp_expectedattendees": {
           "type": "string",
@@ -155,6 +317,52 @@
           "required": true,
           "maxLength": 200
         },
+        "amp_netresult": {
+          "type": "string",
+          "title": "Net Result",
+          "x-ms-dataverse-attribute": "amp_netresult",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "amp_netresult"
+        },
+        "amp_netresult_base": {
+          "type": "string",
+          "title": "Net Result (Base)",
+          "x-ms-dataverse-attribute": "amp_netresult_base",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "amp_netresult_Base",
+          "x-ms-read-only": true
+        },
+        "amp_noworkshops": {
+          "type": "string",
+          "title": "No Workshops",
+          "x-ms-dataverse-attribute": "amp_noworkshops",
+          "x-ms-dataverse-type": "BooleanType",
+          "x-ms-schema-name": "amp_noworkshops",
+          "enum": [
+            "No",
+            "Yes"
+          ],
+          "x-ms-enum-values": [
+            0,
+            1
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "de4d7dee-f3f6-f111-a2d0-00224882d001",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "No Workshops",
+          "x-ms-optionSetType": "Boolean"
+        },
+        "amp_noworkshopsname": {
+          "type": "string",
+          "title": "amp_noworkshopsname",
+          "x-ms-dataverse-attribute": "amp_noworkshopsname",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "amp_noworkshopsName",
+          "x-ms-read-only": true
+        },
         "amp_objective": {
           "type": "string",
           "title": "Objective",
@@ -187,6 +395,82 @@
           "x-ms-read-only": true,
           "maxLength": 200
         },
+        "amp_partnerid": {
+          "type": "string",
+          "title": "Partner",
+          "x-ms-dataverse-attribute": "amp_partnerid",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "amp_partnerid"
+        },
+        "amp_partneridname": {
+          "type": "string",
+          "title": "amp_partneridname",
+          "x-ms-dataverse-attribute": "amp_partneridname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_partneridName",
+          "x-ms-read-only": true,
+          "maxLength": 200
+        },
+        "amp_partnershareamount": {
+          "type": "string",
+          "title": "Partner Share Amount",
+          "x-ms-dataverse-attribute": "amp_partnershareamount",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "amp_partnershareamount"
+        },
+        "amp_partnershareamount_base": {
+          "type": "string",
+          "title": "Partner Share Amount (Base)",
+          "x-ms-dataverse-attribute": "amp_partnershareamount_base",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "amp_partnershareamount_Base",
+          "x-ms-read-only": true
+        },
+        "amp_partnersharepercent": {
+          "type": "string",
+          "title": "Partner Share %",
+          "x-ms-dataverse-attribute": "amp_partnersharepercent",
+          "x-ms-dataverse-type": "DecimalType",
+          "x-ms-schema-name": "amp_partnersharepercent"
+        },
+        "amp_partnersharetype": {
+          "type": "string",
+          "title": "Partner Share Type",
+          "x-ms-dataverse-attribute": "amp_partnersharetype",
+          "x-ms-dataverse-type": "PicklistType",
+          "x-ms-schema-name": "amp_partnersharetype",
+          "enum": [
+            "Percentage",
+            "Fixed amount"
+          ],
+          "x-ms-enum-values": [
+            749320000,
+            749320001
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "846494bd-f1f6-f111-a2d0-00224882d001",
+          "x-ms-isGlobal": true,
+          "x-ms-optionsetdisplayname": "Partner Share Type",
+          "x-ms-optionSetType": "Picklist"
+        },
+        "amp_partnersharetypename": {
+          "type": "string",
+          "title": "amp_partnersharetypename",
+          "x-ms-dataverse-attribute": "amp_partnersharetypename",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "amp_partnersharetypeName",
+          "x-ms-read-only": true
+        },
+        "amp_postponedto": {
+          "type": "string",
+          "title": "Postponed To",
+          "x-ms-dataverse-attribute": "amp_postponedto",
+          "x-ms-dataverse-type": "DateTimeType",
+          "x-ms-schema-name": "amp_postponedto"
+        },
         "amp_preliminarybudget": {
           "type": "string",
           "title": "Preliminary Budget",
@@ -201,6 +485,37 @@
           "x-ms-dataverse-attribute": "amp_preliminarybudget_base",
           "x-ms-dataverse-type": "MoneyType",
           "x-ms-schema-name": "amp_preliminarybudget_Base",
+          "x-ms-read-only": true
+        },
+        "amp_printcmehours": {
+          "type": "string",
+          "title": "Print CME Hours on Certificate",
+          "x-ms-dataverse-attribute": "amp_printcmehours",
+          "x-ms-dataverse-type": "BooleanType",
+          "x-ms-schema-name": "amp_printcmehours",
+          "enum": [
+            "No",
+            "Yes"
+          ],
+          "x-ms-enum-values": [
+            0,
+            1
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "6b0761e8-f3f6-f111-a2d0-00224882d001",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "Print CME Hours on Certificate",
+          "x-ms-optionSetType": "Boolean"
+        },
+        "amp_printcmehoursname": {
+          "type": "string",
+          "title": "amp_printcmehoursname",
+          "x-ms-dataverse-attribute": "amp_printcmehoursname",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "amp_printcmehoursName",
           "x-ms-read-only": true
         },
         "amp_priority": {
@@ -292,7 +607,9 @@
             "Ready",
             "On Hold",
             "Delivered",
-            "Completed"
+            "Completed",
+            "Cancelled",
+            "Postponed"
           ],
           "x-ms-enum-values": [
             749320000,
@@ -300,9 +617,13 @@
             749320002,
             749320003,
             749320004,
-            749320005
+            749320005,
+            749320006,
+            749320007
           ],
           "Color": [
+            null,
+            null,
             null,
             null,
             null,
@@ -355,6 +676,13 @@
           "x-ms-read-only": true,
           "maxLength": 200
         },
+        "amp_registeredcount": {
+          "type": "string",
+          "title": "Registered Count",
+          "x-ms-dataverse-attribute": "amp_registeredcount",
+          "x-ms-dataverse-type": "IntegerType",
+          "x-ms-schema-name": "amp_registeredcount"
+        },
         "amp_route": {
           "type": "string",
           "title": "Route",
@@ -389,6 +717,14 @@
           "x-ms-schema-name": "amp_routeName",
           "x-ms-read-only": true
         },
+        "amp_series": {
+          "type": "string",
+          "title": "Series",
+          "x-ms-dataverse-attribute": "amp_series",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_series",
+          "maxLength": 200
+        },
         "amp_specialtyid": {
           "type": "string",
           "title": "Specialty",
@@ -412,6 +748,112 @@
           "x-ms-dataverse-type": "DateTimeType",
           "x-ms-schema-name": "amp_startdate",
           "required": true
+        },
+        "amp_statusnote": {
+          "type": "string",
+          "title": "Status Reason Note",
+          "x-ms-dataverse-attribute": "amp_statusnote",
+          "x-ms-dataverse-type": "MemoType",
+          "x-ms-schema-name": "amp_statusnote",
+          "maxLength": 4000
+        },
+        "amp_targetcapacity": {
+          "type": "string",
+          "title": "Target Capacity",
+          "x-ms-dataverse-attribute": "amp_targetcapacity",
+          "x-ms-dataverse-type": "IntegerType",
+          "x-ms-schema-name": "amp_targetcapacity"
+        },
+        "amp_targetrevenue": {
+          "type": "string",
+          "title": "Target Revenue",
+          "x-ms-dataverse-attribute": "amp_targetrevenue",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "amp_targetrevenue"
+        },
+        "amp_targetrevenue_base": {
+          "type": "string",
+          "title": "Target Revenue (Base)",
+          "x-ms-dataverse-attribute": "amp_targetrevenue_base",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "amp_targetrevenue_Base",
+          "x-ms-read-only": true
+        },
+        "amp_totalactualcost": {
+          "type": "string",
+          "title": "Total Actual Cost",
+          "x-ms-dataverse-attribute": "amp_totalactualcost",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "amp_totalactualcost"
+        },
+        "amp_totalactualcost_base": {
+          "type": "string",
+          "title": "Total Actual Cost (Base)",
+          "x-ms-dataverse-attribute": "amp_totalactualcost_base",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "amp_totalactualcost_Base",
+          "x-ms-read-only": true
+        },
+        "amp_totalbudget": {
+          "type": "string",
+          "title": "Total Budget",
+          "x-ms-dataverse-attribute": "amp_totalbudget",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "amp_totalbudget"
+        },
+        "amp_totalbudget_base": {
+          "type": "string",
+          "title": "Total Budget (Base)",
+          "x-ms-dataverse-attribute": "amp_totalbudget_base",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "amp_totalbudget_Base",
+          "x-ms-read-only": true
+        },
+        "amp_totalrevenue": {
+          "type": "string",
+          "title": "Total Revenue Received",
+          "x-ms-dataverse-attribute": "amp_totalrevenue",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "amp_totalrevenue"
+        },
+        "amp_totalrevenue_base": {
+          "type": "string",
+          "title": "Total Revenue Received (Base)",
+          "x-ms-dataverse-attribute": "amp_totalrevenue_base",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "amp_totalrevenue_Base",
+          "x-ms-read-only": true
+        },
+        "amp_workshopscancontrol": {
+          "type": "string",
+          "title": "Workshop Scan Control",
+          "x-ms-dataverse-attribute": "amp_workshopscancontrol",
+          "x-ms-dataverse-type": "BooleanType",
+          "x-ms-schema-name": "amp_workshopscancontrol",
+          "enum": [
+            "No",
+            "Yes"
+          ],
+          "x-ms-enum-values": [
+            0,
+            1
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "d94d7dee-f3f6-f111-a2d0-00224882d001",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "Workshop Scan Control",
+          "x-ms-optionSetType": "Boolean"
+        },
+        "amp_workshopscancontrolname": {
+          "type": "string",
+          "title": "amp_workshopscancontrolname",
+          "x-ms-dataverse-attribute": "amp_workshopscancontrolname",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "amp_workshopscancontrolName",
+          "x-ms-read-only": true
         },
         "createdby": {
           "type": "string",
@@ -734,6 +1176,7 @@
       "required": [
         "amp_demandevidence",
         "amp_enddate",
+        "amp_entity",
         "amp_expectedattendees",
         "amp_name",
         "amp_objective",

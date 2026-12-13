@@ -117,6 +117,14 @@
           "x-ms-schema-name": "amp_notes",
           "maxLength": 4000
         },
+        "amp_organization": {
+          "type": "string",
+          "title": "Organization",
+          "x-ms-dataverse-attribute": "amp_organization",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_organization",
+          "maxLength": 200
+        },
         "amp_phone": {
           "type": "string",
           "title": "Phone",
@@ -187,6 +195,14 @@
           "x-ms-schema-name": "amp_specialtyidName",
           "x-ms-read-only": true,
           "maxLength": 200
+        },
+        "amp_title": {
+          "type": "string",
+          "title": "Title",
+          "x-ms-dataverse-attribute": "amp_title",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_title",
+          "maxLength": 100
         },
         "amp_userid": {
           "type": "string",

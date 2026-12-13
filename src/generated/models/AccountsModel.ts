@@ -49,6 +49,13 @@ export const Accountsaddress2_shippingmethodcode = {
   1: 'DefaultValue'
 } as const;
 export type Accountsaddress2_shippingmethodcode = keyof typeof Accountsaddress2_shippingmethodcode;
+export const Accountsamp_relationshiptypes = {
+  749320000: 'Partnerorganization',
+  749320001: 'Sponsor',
+  749320002: 'Vendor',
+  749320003: 'Venue'
+} as const;
+export type Accountsamp_relationshiptypes = keyof typeof Accountsamp_relationshiptypes;
 export const Accountsbusinesstypecode = {
   1: 'DefaultValue'
 } as const;
@@ -221,6 +228,9 @@ export interface AccountsBase {
   adx_createdbyusername?: string;
   adx_modifiedbyipaddress?: string;
   adx_modifiedbyusername?: string;
+  amp_powernotes?: string;
+  amp_relationshiptypes?: Accountsamp_relationshiptypes;
+  "amp_vendorcategoryid@odata.bind"?: string;
   businesstypecode?: Accountsbusinesstypecode;
   creditlimit?: number;
   creditonhold?: boolean;
@@ -305,6 +315,8 @@ export interface Accounts extends AccountsBase {
   aging60_base?: number;
   aging90?: number;
   aging90_base?: number;
+  amp_relationshiptypesname?: string;
+  amp_vendorcategoryidname?: string;
   businesstypecodename?: string;
   createdbyexternalpartyname?: string;
   createdbyexternalpartyyominame?: string;
@@ -373,6 +385,8 @@ export interface Accounts extends AccountsBase {
   timespentbymeonemailandmeetings?: string;
   transactioncurrencyidname?: string;
   versionnumber?: number;
+  amp_vendorcategoryid?: object;
+  _amp_vendorcategoryid_value?: string;
   createdby?: object;
   _createdby_value?: string;
   createdbyexternalparty?: object;

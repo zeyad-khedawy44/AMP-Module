@@ -11,6 +11,7 @@ import { useTable } from "../lib/dv";
 import { programLabel, useRefreshAll } from "../lib/hooks";
 import { choiceLabel, lid, type Rec } from "../lib/model";
 import { useSession } from "../lib/session";
+import { usePrograms } from "../lib/hooks";
 
 const PMB = ["actualrevenue", "actualcost", "pnlclosed", "comment"];
 const TREASURY = ["sponsorshipcollected", "instructorpaid", "vendorpaid", "paymentproof"];
@@ -51,7 +52,7 @@ export function FinancePage() {
   const fin = useTable("finance", { filter: "statecode eq 0" });
   const lps = useTable("launchplan", { filter: "statecode eq 0" });
   const coms = useTable("commercial", { filter: "statecode eq 0" });
-  const programs = useTable("program", { filter: "statecode eq 0" });
+  const programs = usePrograms("Academy", { filter: "statecode eq 0" });
   const [edit, setEdit] = useState<Rec | null>(null);
 
   const byProg = (rows: Rec[] | undefined) => new Map((rows ?? []).map((r) => [lid(r, "programid"), r]));

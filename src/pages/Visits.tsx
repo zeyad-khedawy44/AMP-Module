@@ -11,6 +11,7 @@ import { create, useTable } from "../lib/dv";
 import { programLabel, useRefreshAll } from "../lib/hooks";
 import { choiceLabel, choiceOptions, lid, lname, type Field as MField, type Rec } from "../lib/model";
 import { today } from "../lib/workflow";
+import { usePrograms } from "../lib/hooks";
 
 const accountField: MField = { name: "parentcustomerid", short: "account", label: "Organization", type: "lookup", opts: {}, target: "account" };
 
@@ -76,7 +77,7 @@ export function VisitsPage() {
   const [search, setSearch] = useState("");
 
   const visits = useTable("visit", { filter: "statecode eq 0", orderBy: ["amp_visitdate desc"] });
-  const programs = useTable("program", { filter: "statecode eq 0" });
+  const programs = usePrograms("Academy", { filter: "statecode eq 0" });
   const contacts = useTable("contact", {
     filter: "statecode eq 0", select: ["contactid", "fullname", "jobtitle", "emailaddress1", "telephone1", "description", "_parentcustomerid_value"], orderBy: ["fullname asc"],
   });

@@ -10,6 +10,7 @@ import { useRefData, useRefreshAll } from "../lib/hooks";
 import { choiceLabel, choiceOptions, lname, type Rec } from "../lib/model";
 import { useSession } from "../lib/session";
 import { createProgram, RuleError } from "../lib/workflow";
+import { usePrograms } from "../lib/hooks";
 
 export const NEW_PROGRAM_FIELDS = ["name", "programtypeid", "route", "specialtyid", "regionid", "startdate", "enddate", "expectedattendees", "preliminarybudget", "priority", "objective", "demandevidence"];
 
@@ -43,7 +44,7 @@ export function ProgramsPage() {
   const s = useSession();
   const nav = useNavigate();
   const [params, setParams] = useSearchParams();
-  const { data = [], isLoading, error } = useTable("program", { orderBy: ["createdon desc"] });
+  const { data = [], isLoading, error } = usePrograms("Academy", { orderBy: ["createdon desc"] });
   const { ref } = useRefData();
   const [status, setStatus] = useState<number | null>(null);
   const [stage, setStage] = useState<string | null>(null);

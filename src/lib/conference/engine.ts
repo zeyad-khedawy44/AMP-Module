@@ -1,0 +1,659 @@
+// Conference lifecycle engine (CLAUDE.md §3.3, §4, §8). Same tables as the Academy; rows carry amp_entity = Conference.
+// Stages open by prerequisites (gate mode "Prerequisites"), not in strict order. Academy behaviour is untouched.
+// Server-side enforcement (plug-ins / flows) is still to come — see CLAUDE.md §8; the app mirrors the rules and messages.
+import { create, list, q, update } from "../dv";
+import { bind, C, choiceLabel, lid, v, type Rec, type TableName } from "../model";
+import type { Session } from "../session";
+import { closeAssignments, createAssignment, notifyUser, RuleError, type AssignmentSpec, type Check, type Ref } from "../workflow";
+import { CONF_STAGES, COUNTRY_CURRENCY, CPOS, PRODUCTION_CATEGORIES } from "./config";
+
+const fail = (msg: string): never => { throw new RuleError(msg); };
+const nowIso = () => new Date().toISOString();
+export const todayIso = () => new Date().toISOString().slice(0, 10);
+const filled = (x: unknown) => x !== null && x !== undefined && String(x).trim() !== "";
+const num = (x: unknown) => (x === null || x === undefined || x === "" ? 0 : Number(x));
+const lbl = (set: string, val: unknown) => choiceLabel(set, val as number);
+const ENT = { amp_entity: C("entity", "Conference") };
+
+// ---- Bundle -----------------------------------------------------------------
+export interface ConfBundle {
+  program: Rec;
+  stages: (Rec & { seq: number })[];
+  partner?: Rec;
+  faculty: Rec[]; sessions: Rec[]; workshops: Rec[]; eventdays: Rec[]; permits: Rec[];
+  sponsorships: Rec[]; packages: Rec[]; venueoptions: Rec[]; pricelists: Rec[];
+  registrations: Rec[]; items: Rec[]; budgetlines: Rec[]; payments: Rec[]; guests: Rec[];
+  marketingplan?: Rec; dailies: Rec[]; visits: Rec[]; documents: Rec[]; assignments: Rec[];
+  masterdata: Rec[];
+}
+
+export async function loadConf(programId: string, ref: Ref): Promise<ConfBundle> {
+  const f = `_amp_programid_value eq ${programId}`;
+  const [programs, stages, faculty, sessions, workshops, eventdays, permits, sponsorships, packages, venueoptions, pricelists,
+    registrations, items, budgetlines, payments, guests, plans, visits, documents, assignments, masterdata] = await Promise.all([
+    list("program", { filter: `amp_programid eq ${programId}` }),
+    list("programstage", { filter: f }),
+    list("programinstructor", { filter: f }),
+    list("deliverysession", { filter: f, orderBy: ["amp_start asc"] }),
+    list("workshop", { filter: f, orderBy: ["amp_start asc"] }),
+    list("eventday", { filter: f, orderBy: ["amp_date asc"] }),
+    list("permit", { filter: f }),
+    list("sponsorship", { filter: f }),
+    list("sponsorpackage", { filter: f }),
+    list("venueoption", { filter: f }),
+    list("pricelist", { filter: f }),
+    list("registration", { filter: f, orderBy: ["createdon desc"] }),
+    list("registrationitem", { filter: `amp_registrationid/_amp_programid_value eq ${programId}` }),
+    list("budgetline", { filter: f }),
+    list("payment", { filter: f, orderBy: ["amp_duedate asc"] }),
+    list("guest", { filter: f }),
+    list("marketingplan", { filter: f }),
+    list("visit", { filter: f, orderBy: ["amp_visitdate desc"] }),
+    list("document", { filter: f, orderBy: ["createdon desc"] }),
+    list("assignment", { filter: f, orderBy: ["createdon desc"] }),
+    list("masterdata", { filter: "statecode eq 0" }),
+  ]);
+  const program = programs[0];
+  if (!program) fail("Conference not found");
+  const seqOf = (st: Rec) => v(ref.stages.find((d) => d.amp_stagedefinitionid === lid(st, "stagedefinitionid")), "sequence") ?? 99;
+  const plan = plans[0];
+  const [partner, dailies] = await Promise.all([
+    lid(program, "partnerid") ? list("partner", { filter: `amp_partnerid eq ${lid(program, "partnerid")}` }).then((r) => r[0]) : Promise.resolve(undefined),
+    plan ? list("marketingdaily", { filter: `_amp_marketingplanid_value eq ${plan.amp_marketingplanid}`, orderBy: ["amp_date asc"] }) : Promise.resolve([]),
+  ]);
+  return {
+    program, partner, faculty, sessions, workshops, eventdays, permits, sponsorships, packages, venueoptions, pricelists, registrations, items,
+    budgetlines, payments, guests, marketingplan: plan, dailies, visits, documents, assignments, masterdata,
+    stages: stages.map((s) => ({ ...s, seq: seqOf(s) })).sort((a, b) => a.seq - b.seq),
+  };
+}
+
+// ---- Currency (CLAUDE.md golden rule 6) ---------------------------------------
+let currencyCache: Rec[] | null = null;
+export async function currencyId(iso: string): Promise<string> {
+  currencyCache ??= await list("transactioncurrency", { select: ["transactioncurrencyid", "isocurrencycode"] });
+  const c = currencyCache.find((x) => x.isocurrencycode === iso);
+  if (!c) fail(`Currency ${iso} is not set up in Dataverse`);
+  return c!.transactioncurrencyid;
+}
+export const currencyBind = (program: Rec): Rec =>
+  program?._transactioncurrencyid_value ? { "transactioncurrencyid@odata.bind": `/transactioncurrencies(${program._transactioncurrencyid_value})` } : {};
+export const currencyCode = (program: Rec | undefined) => String(program?.["_transactioncurrencyid_value@OData.Community.Display.V1.FormattedValue"] ?? "");
+/** Fixed payload for a child record of the conference: program + its currency (money never crosses currencies). */
+export const childFixed = (program: Rec): Rec => ({ ...bind("programid", "program", program.amp_programid), ...currencyBind(program) });
+export const money = (program: Rec | undefined, n: number | null | undefined) =>
+  n == null ? "—" : `${currencyCode(program)} ${new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 }).format(n)}`.trim();
+
+// ---- Helpers over the bundle ----------------------------------------------------
+export const mdName = (cb: ConfBundle, id?: string) => cb.masterdata.find((m) => m.amp_masterdataid === id)?.amp_name ?? "";
+export const isProductionLine = (cb: ConfBundle, l: Rec) =>
+  !!lid(l, "producttypeid") || PRODUCTION_CATEGORIES.includes(mdName(cb, lid(l, "costcategoryid")));
+export const lineDone = (l: Rec) => ["Contracted", "Ordered", "Delivered", "Paid"].includes(lbl("linestatus", l.amp_linestatus));
+export const isSpeakerRole = (r: Rec) => lbl("facultyrole", r.amp_role) !== "Instructor";
+export const agreedVenue = (cb: ConfBundle) =>
+  cb.venueoptions.find((o) => o.amp_venueoptionid === lid(cb.program, "agreedvenueoptionid")) ??
+  cb.venueoptions.find((o) => lbl("venueoptionstatus", o.amp_optionstatus) === "Agreed");
+export const permitOf = (cb: ConfBundle, type: "Accreditation" | "Licence") => cb.permits.find((p) => lbl("permittype", p.amp_permittype) === type);
+export const lastEventDay = (cb: ConfBundle) => cb.eventdays.map((d) => String(d.amp_date).slice(0, 10)).sort().pop();
+export const stageRow = (cb: ConfBundle, seq: number) => cb.stages.find((s) => s.seq === seq);
+export const confStageStatus = (cb: ConfBundle, seq: number) => lbl("stagestatus", stageRow(cb, seq)?.amp_stagestatus);
+export const confStageDone = (cb: ConfBundle, seq: number) => ["Completed", "N/A"].includes(confStageStatus(cb, seq));
+export const stageSeed = (seq: number) => CONF_STAGES.find((s) => s.seq === seq)!;
+/** A stage's data can be edited while it is Active, and an ongoing stage stays editable after completion. */
+export const confStageOpen = (cb: ConfBundle, seq: number) => {
+  const st = confStageStatus(cb, seq);
+  return st === "Active" || (st === "Completed" && !!stageSeed(seq).ongoing) || (seq === 7 && st !== "Upcoming");
+};
+export const isClosed = (cb: ConfBundle) => ["Cancelled", "Completed"].includes(lbl("programstatus", cb.program.amp_programstatus));
+
+// ---- Completion rules per stage (aca_completionrule keys) ---------------------------
+const ck = (label: string, ok: unknown): Check => ({ label, ok: !!ok });
+export function confStageChecks(cb: ConfBundle, seq: number): Check[] {
+  const p = cb.program;
+  switch (seq) {
+    case 1: return [
+      ck("Conference created from the partner's Yes", !!lid(p, "partnerid")),
+      ck("Signed partner contract uploaded", cb.documents.some((d) => lbl("documenttype", d.amp_documenttype) === "Partner contract")),
+    ];
+    case 2: {
+      const people = cb.faculty.filter(isSpeakerRole);
+      const pending = people.filter((x) => ["Invited", "In discussion", ""].includes(lbl("confirmationstatus", x.amp_confirmationstatus)));
+      return [
+        ck("At least one speaker confirmed", people.some((x) => lbl("confirmationstatus", x.amp_confirmationstatus) === "Confirmed" && lbl("facultyrole", x.amp_role) !== "Board member")),
+        ck(`No speaker still pending${pending.length ? ` (${pending.length} pending)` : ""}`, pending.length === 0),
+      ];
+    }
+    case 3: return [ck("At least one session in the agenda", cb.sessions.length > 0)];
+    case 4: return [ck("Workshop list defined, or marked 'no workshops'", !!p.amp_noworkshops || cb.workshops.length > 0)];
+    case 5: return [ck("Accreditation status = Obtained", lbl("permitstatus", permitOf(cb, "Accreditation")?.amp_permitstatus) === "Obtained")];
+    case 6: {
+      const open = cb.sponsorships.filter((x) => !["Confirmed", "Declined"].includes(lbl("sponsorshipstatus", x.amp_sponsorshipstatus)));
+      const noAmount = cb.sponsorships.filter((x) => lbl("sponsorshipstatus", x.amp_sponsorshipstatus) === "Confirmed" && !(num(x.amp_amount) > 0));
+      return [
+        ck(`Every sponsor closed as Confirmed or Declined${open.length ? ` (${open.length} open)` : ""}`, open.length === 0),
+        ck("Every confirmed sponsor has an amount", noAmount.length === 0),
+      ];
+    }
+    case 7: return [ck("Conference price list set", cb.pricelists.some((x) => !lid(x, "workshopid")))];
+    case 8: {
+      const ven = agreedVenue(cb);
+      return [
+        ck("Venue agreed", !!ven && lbl("venueoptionstatus", ven.amp_optionstatus) === "Agreed"),
+        ck("Conference days set", cb.eventdays.length > 0),
+        ck("Hall and exhibition dimensions entered", !!ven && num(ven.amp_hallwidth) > 0 && num(ven.amp_halldepth) > 0 && num(ven.amp_expowidth) > 0 && num(ven.amp_expodepth) > 0),
+      ];
+    }
+    case 9: return [ck("Licence status = Obtained", lbl("permitstatus", permitOf(cb, "Licence")?.amp_permitstatus) === "Obtained")];
+    case 10: {
+      const lines = cb.budgetlines.filter((l) => isProductionLine(cb, l));
+      return [ck(`Every production line marked done${lines.length ? ` (${lines.filter(lineDone).length}/${lines.length})` : ""}`, lines.every(lineDone))];
+    }
+    case 11: {
+      const confirmed = cb.sponsorships.filter((x) => lbl("sponsorshipstatus", x.amp_sponsorshipstatus) === "Confirmed");
+      const unplaced = confirmed.filter((x) => x.amp_boothx == null || x.amp_boothy == null);
+      const travel = cb.guests.filter((g) => lbl("ticketstatus", g.amp_ticketstatus) === "Requested" || !g.amp_ticketstatus);
+      return [
+        ck(`Every confirmed sponsor placed on the floor plan${unplaced.length ? ` (${unplaced.length} not placed)` : ""}`, unplaced.length === 0),
+        ck(`Guest travel complete${travel.length ? ` (${travel.length} open)` : ""}`, travel.length === 0),
+      ];
+    }
+    case 12: {
+      const m = cb.marketingplan;
+      const last = lastEventDay(cb);
+      return [
+        ck("Marketing plan with campaign, targets and start date", !!m && filled(m.amp_campaignname) && num(m.amp_registrationtarget) > 0 && filled(m.amp_startdate)),
+        ck("Event has taken place", !!last && todayIso() > last),
+      ];
+    }
+    case 13: {
+      const unpaid = cb.budgetlines.filter((l) => num(l.amp_actualamount) > 0 && lbl("linepaymentstatus", l.amp_paymentstatus) !== "Paid");
+      const share = num(p.amp_partnershareamount);
+      const sharePaid = cb.payments.filter((x) => lid(x, "partnerid") && lbl("paymentdirection", x.amp_direction) === "Out" && lbl("paymentrecordstatus", x.amp_paymentstatus) === "Paid")
+        .reduce((a, x) => a + num(x.amp_amount), 0);
+      return [
+        ck("Stages 1–12 closed", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].every((n) => confStageDone(cb, n))),
+        ck(`All cost lines paid${unpaid.length ? ` (${unpaid.length} unpaid)` : ""}`, unpaid.length === 0),
+        ck("Partner share settled", share <= 0 || sharePaid >= share),
+        ck("Closing report issued", cb.documents.some((d) => lbl("documenttype", d.amp_documenttype) === "Closing report")),
+      ];
+    }
+    default: return [];
+  }
+}
+export const confStageProgress = (cb: ConfBundle, seq: number) => {
+  if (confStageDone(cb, seq)) return 100;
+  const c = confStageChecks(cb, seq);
+  return c.length ? Math.round((c.filter((x) => x.ok).length / c.length) * 100) : 0;
+};
+
+// ---- Assignments opened when a stage becomes Active ----------------------------------
+const STAGE_ASSIGNMENTS: Record<number, Omit<AssignmentSpec, "stage" | "entity">[]> = {
+  2: [{ position: CPOS.SCI, action: "Invite speakers and board members and record each answer", key: "c2:speakers" }],
+  3: [{ position: CPOS.SCI, action: "Build the conference agenda", key: "c3:program" }],
+  4: [{ position: CPOS.SCI, action: "Define the workshops, or mark 'no workshops'", key: "c4:workshops" }],
+  5: [{ position: CPOS.SCI, action: "Submit the accreditation and record its status", key: "c5:accreditation", dueDays: 15 }],
+  6: [{ position: CPOS.SPON, action: "Contact every sponsor until Confirmed or Declined", key: "c6:sponsors", dueDays: 20 }],
+  7: [{ position: CPOS.REG, action: "Set the price list and open registration", key: "c7:registration" }],
+  8: [{ position: CPOS.VEN, action: "Agree the venue, set the conference days and enter the dimensions", key: "c8:venue", dueDays: 10 }],
+  9: [{ position: CPOS.VEN, action: "Apply for the licence and record its status", key: "c9:licence", dueDays: 15 }],
+  10: [{ position: CPOS.PROD, action: "Order the production items and mark each line done", key: "c10:production", dueDays: 15 }],
+  11: [{ position: CPOS.VEN, action: "Place sponsors on the floor plan and complete guest travel", key: "c11:logistics", dueDays: 10 }],
+  12: [
+    { position: "Marketing Account Manager", action: "Run the marketing campaign until the event", key: "c12:marketing", dueDays: 30 },
+    { position: "Studio Account Manager", action: "Deliver the studio items for the event", key: "c12:studio", dueDays: 30 },
+  ],
+  13: [{ position: "Finance — PMB", action: "Pay every line, settle the partner share and issue the closing report", key: "c13:close", dueDays: 15 }],
+};
+
+/** Open every Upcoming stage whose prerequisites are all closed; create its assignments. */
+async function activateReady(ref: Ref, cb: ConfBundle) {
+  const done = new Set(cb.stages.filter((s) => ["Completed", "N/A"].includes(lbl("stagestatus", s.amp_stagestatus))).map((s) => s.seq));
+  for (const st of cb.stages) {
+    if (lbl("stagestatus", st.amp_stagestatus) !== "Upcoming") continue;
+    const seed = stageSeed(st.seq);
+    if (!seed.prerequisites.every((p) => done.has(p))) continue;
+    await update("programstage", st.amp_programstageid, { amp_stagestatus: C("stagestatus", "Active"), amp_activatedon: nowIso() });
+    st.amp_stagestatus = C("stagestatus", "Active");
+    for (const a of STAGE_ASSIGNMENTS[st.seq] || []) await createAssignment(ref, cb.program.amp_programid, { ...a, stage: st.seq, entity: "Conference" });
+  }
+}
+
+async function syncProgramProgress(cb: ConfBundle) {
+  const closed = cb.stages.filter((s) => ["Completed", "N/A"].includes(lbl("stagestatus", s.amp_stagestatus)));
+  const active = cb.stages.find((s) => lbl("stagestatus", s.amp_stagestatus) === "Active");
+  const all = closed.length === cb.stages.length && cb.stages.length > 0;
+  await update("program", cb.program.amp_programid, {
+    amp_overallprogress: Math.round((closed.length / Math.max(1, cb.stages.length)) * 100),
+    ...(active ? bind("currentstageid", "stagedefinition", lid(active, "stagedefinitionid")!) : {}),
+    ...(all ? { amp_programstatus: C("programstatus", "Completed") } : {}),
+  });
+}
+
+export async function completeConfStage(s: Session, ref: Ref, cb: ConfBundle, seq: number) {
+  if (!s.isConfManager) fail("Stage completion is restricted to the Conference Manager");
+  if (isClosed(cb)) fail("This conference is closed");
+  const row = stageRow(cb, seq);
+  if (!row) fail("Stage not found");
+  const status = confStageStatus(cb, seq);
+  if (["Completed", "N/A"].includes(status)) fail("This lifecycle stage is already completed");
+  if (status !== "Active") fail(`Complete the prerequisite stages first: ${stageSeed(seq).prerequisites.filter((p) => !confStageDone(cb, p)).join(", ")}`);
+  const failing = confStageChecks(cb, seq).filter((c) => !c.ok && !(seq === 1 && c.label.startsWith("Signed partner contract")));
+  if (failing.length) fail(`Complete first: ${failing.map((c) => c.label).join("; ")}`);
+  const na = seq === 4 && !!cb.program.amp_noworkshops && cb.workshops.length === 0;
+  await closeAssignments(s, cb.program.amp_programid, `c${seq}:`);
+  await update("programstage", row!.amp_programstageid, {
+    amp_stagestatus: C("stagestatus", na ? "N/A" : "Completed"), amp_progress: 100, amp_completedon: nowIso(),
+    ...bind("completedbyid", "systemuser", s.userId),
+  });
+  row!.amp_stagestatus = C("stagestatus", na ? "N/A" : "Completed");
+  await activateReady(ref, cb);
+  await syncProgramProgress(cb);
+}
+
+// ---- Create a conference from a partner's Yes (CLAUDE.md §4.1, rule 1–2) ----------------
+export interface NewConference { name: string; country: "Egypt" | "KSA"; city?: string; specialtyId?: string; startdate?: string; enddate?: string; targetcapacity?: number; currency?: string }
+
+export async function createConference(s: Session, ref: Ref, partner: Rec, yesActivity: Rec, input: NewConference): Promise<string> {
+  if (!s.confHas(CPOS.PART)) fail("Only the Partnerships Officer or Conference Manager can create a conference");
+  if (lbl("activityoutcome", yesActivity.amp_activityoutcome) !== "Yes" || lid(yesActivity, "partnerid") !== partner.amp_partnerid) fail("A conference can only be created from a partner activity with outcome Yes");
+  if (lid(yesActivity, "programid")) fail("This Yes is already linked to a conference");
+  if (!filled(input.name)) fail("Conference name is required");
+  if (input.startdate && input.enddate && input.enddate < input.startdate) fail("Program end date cannot be before start date");
+  if (ref.stages.length !== 13) fail("The conference stages are not configured yet. Ask the administrator to load the conference configuration");
+  const iso = input.currency || COUNTRY_CURRENCY[input.country] || "EGP";
+  const program = await create("program", {
+    ...ENT,
+    amp_name: input.name.trim(),
+    amp_country: C("country", input.country),
+    amp_city: input.city || null,
+    ...(input.specialtyId ? bind("specialtyid", "masterdata", input.specialtyId) : {}),
+    amp_startdate: input.startdate || null,
+    amp_enddate: input.enddate || null,
+    amp_targetcapacity: input.targetcapacity ?? null,
+    amp_objective: `Conference with ${partner.amp_name}`,
+    amp_programstatus: C("programstatus", "Preparing"),
+    amp_overallprogress: 0,
+    amp_partnersharetype: partner.amp_defaultsharetype ?? C("partnersharetype", "Percentage"),
+    amp_partnersharepercent: partner.amp_defaultsharepercent ?? null,
+    amp_certificaterule: C("certificaterule", "Survey + entry scan"), // F4 default — TODO(BIZ)
+    amp_printcmehours: true, // F4 default — TODO(BIZ)
+    amp_workshopscancontrol: false, // F3 default Off — TODO(BIZ)
+    "transactioncurrencyid@odata.bind": `/transactioncurrencies(${await currencyId(iso)})`,
+    ...bind("partnerid", "partner", partner.amp_partnerid),
+    ...bind("programownerid", "systemuser", s.userId),
+    ...bind("currentstageid", "stagedefinition", ref.stages[0].amp_stagedefinitionid),
+  });
+  const id: string = program.amp_programid;
+  const code: string = program.amp_programcode || input.name;
+  // Link the Yes activity to the conference
+  await update("visit", yesActivity.amp_visitid, bind("programid", "program", id));
+  // 13 stage rows: stage 1 Completed, the rest Upcoming (activateReady opens those whose prerequisites are met)
+  const rows: (Rec & { seq: number })[] = [];
+  for (const d of ref.stages) {
+    const seq = v(d, "sequence") as number;
+    const r = await create("programstage", {
+      amp_name: `${code} · ${v(d, "shortname")}`,
+      ...bind("programid", "program", id), ...bind("stagedefinitionid", "stagedefinition", d.amp_stagedefinitionid),
+      amp_stagestatus: C("stagestatus", seq === 1 ? "Completed" : "Upcoming"), amp_progress: seq === 1 ? 100 : 0,
+      ...(seq === 1 ? { amp_activatedon: nowIso(), amp_completedon: nowIso(), ...bind("completedbyid", "systemuser", s.userId) } : {}),
+    });
+    rows.push({ ...r, amp_stagestatus: C("stagestatus", seq === 1 ? "Completed" : "Upcoming"), seq, _amp_stagedefinitionid_value: d.amp_stagedefinitionid });
+  }
+  // Marketing plan (1:1) — campaign name matches the program so leads attach (§4.11)
+  const full = (await list("program", { filter: `amp_programid eq ${id}` }))[0];
+  await create("marketingplan", { amp_name: `${code} · Marketing`, amp_campaignname: input.name.trim(), ...childFixed(full) });
+  // Sponsor import: every sponsor company from earlier conferences, status Not contacted
+  await importSponsors(full);
+  // Integrations (§9) — stubs until access is granted
+  await integrations.createCampaign(full);
+  await integrations.createStudioEvent(full);
+  const cb = { program: full, stages: rows } as unknown as ConfBundle;
+  await activateReady(ref, cb);
+  await syncProgramProgress(cb);
+  return id;
+}
+
+export async function importSponsors(program: Rec) {
+  const confProgramIds = (await list("program", { filter: `amp_entity eq ${C("entity", "Conference")} and amp_programid ne ${program.amp_programid}`, select: ["amp_programid"] }))
+    .map((p) => p.amp_programid);
+  if (!confProgramIds.length) return 0;
+  const earlier = await list("sponsorship", { select: ["_amp_accountid_value", "_amp_programid_value"] });
+  const accounts = [...new Set(earlier.filter((x) => confProgramIds.includes(x._amp_programid_value)).map((x) => x._amp_accountid_value).filter(Boolean))];
+  const have = new Set((await list("sponsorship", { filter: `_amp_programid_value eq ${program.amp_programid}` })).map((x) => x._amp_accountid_value));
+  let n = 0;
+  for (const acc of accounts) {
+    if (have.has(acc)) continue;
+    await create("sponsorship", {
+      amp_name: `${program.amp_programcode ?? program.amp_name} · sponsor`, ...childFixed(program), ...bind("accountid", "account", acc),
+      amp_source: C("sponsorshipsource", "Earlier events"), amp_sponsorshipstatus: C("sponsorshipstatus", "Not contacted"),
+    });
+    n++;
+  }
+  return n;
+}
+
+// ---- Integrations (CLAUDE.md §9): stub implementations behind one interface --------------
+export interface Integrations {
+  createCampaign(program: Rec): Promise<string | null>; // Marketing CRM — TODO(DEV): API / tables
+  createStudioEvent(program: Rec): Promise<string | null>; // Venture Studio Management — TODO(DEV): API / tables
+}
+export const integrations: Integrations = {
+  async createCampaign() { return null; },
+  async createStudioEvent() { return null; },
+};
+
+// ---- Activities with outcome side effects (rule 5) -------------------------------------
+export type Regarding = { kind: "partner" | "faculty" | "sponsorship" | "venueoption"; id: string };
+const REG_LOOKUP: Record<Regarding["kind"], [string, TableName]> = {
+  partner: ["partnerid", "partner"], faculty: ["programinstructorid", "programinstructor"],
+  sponsorship: ["sponsorshipid", "sponsorship"], venueoption: ["venueoptionid", "venueoption"],
+};
+
+export async function logActivity(program: Rec | undefined, regarding: Regarding, data: Rec) {
+  const outcome = lbl("activityoutcome", data.amp_activityoutcome);
+  if (!outcome) fail("Choose the outcome: Yes, No or Follow-up");
+  if (!filled(data.amp_name)) fail("Purpose is required");
+  if (outcome === "Follow-up" && !filled(data.amp_followupdate)) fail("Enter the next follow-up date");
+  if (regarding.kind === "sponsorship" && outcome === "Yes" && !(num(data.amp_amount) > 0)) fail("Enter the sponsorship amount before closing it as Yes");
+  const [short, table] = REG_LOOKUP[regarding.kind];
+  await create("visit", {
+    ...data,
+    amp_visitstatus: C("visitstatus", "Completed"),
+    amp_visitdate: data.amp_visitdate || nowIso(),
+    ...bind(short, table, regarding.id),
+    ...(program ? { ...bind("programid", "program", program.amp_programid), ...currencyBind(program) } : {}),
+  });
+  if (regarding.kind === "faculty") {
+    await update("programinstructor", regarding.id, { amp_confirmationstatus: C("confirmationstatus", outcome === "Yes" ? "Confirmed" : outcome === "No" ? "Declined" : "In discussion") });
+  } else if (regarding.kind === "sponsorship") {
+    await update("sponsorship", regarding.id, outcome === "Yes"
+      ? { amp_sponsorshipstatus: C("sponsorshipstatus", "Confirmed"), amp_amount: num(data.amp_amount), amp_confirmedon: todayIso() }
+      : { amp_sponsorshipstatus: C("sponsorshipstatus", outcome === "No" ? "Declined" : "In discussion") });
+  } else if (regarding.kind === "venueoption" && outcome === "Yes") {
+    await update("venueoption", regarding.id, { amp_optionstatus: C("venueoptionstatus", "Yes from contact") });
+  }
+}
+
+/** Latest activity per partner — a partner whose latest outcome is Yes and has no conference shows "Create conference". */
+export function latestActivity(visits: Rec[], partnerId: string) {
+  return visits.filter((x) => lid(x, "partnerid") === partnerId).sort((a, b) => String(b.amp_visitdate ?? b.createdon).localeCompare(String(a.amp_visitdate ?? a.createdon)))[0];
+}
+
+// ---- Venue agreement --------------------------------------------------------------
+export async function agreeVenue(s: Session, cb: ConfBundle, option: Rec) {
+  if (!s.confHas(CPOS.VEN)) fail("This activity belongs to another Position");
+  if (!(num(option.amp_expowidth) > 0 && num(option.amp_expodepth) > 0)) fail("Enter the exhibition area dimensions before agreeing the venue");
+  for (const o of cb.venueoptions) {
+    if (o.amp_venueoptionid !== option.amp_venueoptionid && lbl("venueoptionstatus", o.amp_optionstatus) === "Agreed")
+      await update("venueoption", o.amp_venueoptionid, { amp_optionstatus: C("venueoptionstatus", "Rejected") });
+  }
+  await update("venueoption", option.amp_venueoptionid, { amp_optionstatus: C("venueoptionstatus", "Agreed") });
+  await update("program", cb.program.amp_programid, bind("agreedvenueoptionid", "venueoption", option.amp_venueoptionid));
+}
+
+// ---- Permits (rule 19): status change stamps its date; fee creates a budget line ----------
+export async function setPermitStatus(cb: ConfBundle, permit: Rec, status: string) {
+  const stamp: Rec = {};
+  if (status === "Submitted" && !permit.amp_submittedon) stamp.amp_submittedon = todayIso();
+  if (status === "Paid" && !permit.amp_paidon) stamp.amp_paidon = todayIso();
+  if (status === "Obtained" && !permit.amp_obtainedon) stamp.amp_obtainedon = todayIso();
+  await update("permit", permit.amp_permitid, { amp_permitstatus: C("permitstatus", status), ...stamp });
+}
+export async function ensurePermitFeeLine(cb: ConfBundle, permit: Rec) {
+  if (!(num(permit.amp_fee) > 0)) return;
+  const type = lbl("permittype", permit.amp_permittype);
+  const name = `${type} fee`;
+  const existing = cb.budgetlines.find((l) => l.amp_name === name);
+  const cat = cb.masterdata.find((m) => lbl("masterdatacategory", m.amp_category) === "Cost Categories" &&
+    m.amp_name === (type === "Accreditation" ? "Accreditation and CME hours" : "Exhibitions and conferences licence fee"));
+  const payload = { amp_name: name, amp_budgetamount: num(permit.amp_fee), ...(cat ? bind("costcategoryid", "masterdata", cat.amp_masterdataid) : {}) };
+  if (existing) await update("budgetline", existing.amp_budgetlineid, { amp_budgetamount: num(permit.amp_fee) });
+  else await create("budgetline", { ...payload, ...childFixed(cb.program), amp_linestatus: C("linestatus", "Planned"), amp_paymentstatus: C("linepaymentstatus", "Unpaid") });
+}
+
+// ---- Quotations (rule 18) ----------------------------------------------------------
+export async function awardQuotation(quotes: Rec[], quote: Rec, line: Rec) {
+  for (const x of quotes) if (x.amp_awarded && x.amp_quotationid !== quote.amp_quotationid) await update("quotation", x.amp_quotationid, { amp_awarded: false });
+  await update("quotation", quote.amp_quotationid, { amp_awarded: true });
+  await update("budgetline", line.amp_budgetlineid, {
+    ...(lid(quote, "vendorid") ? bind("vendorid", "account", lid(quote, "vendorid")!) : {}),
+    amp_actualamount: num(quote.amp_amount),
+    ...(lbl("linestatus", line.amp_linestatus) === "Planned" || !line.amp_linestatus ? { amp_linestatus: C("linestatus", "Quoted") } : {}),
+  });
+}
+
+// ---- Totals (rules 16–17): kept by the app until flows/plug-ins take over -------------------
+export function computeTotals(cb: ConfBundle) {
+  const p = cb.program;
+  const done = cb.budgetlines.filter(lineDone);
+  const paidIn = cb.payments.filter((x) => lbl("paymentdirection", x.amp_direction) === "In" && lbl("paymentrecordstatus", x.amp_paymentstatus) === "Paid");
+  const regRevenue = cb.registrations.reduce((a, r) => a + num(r.amp_amountpaid), 0);
+  const sponsorRevenue = paidIn.filter((x) => lid(x, "sponsorshipid")).reduce((a, x) => a + num(x.amp_amount), 0);
+  const otherIn = paidIn.filter((x) => !lid(x, "sponsorshipid")).reduce((a, x) => a + num(x.amp_amount), 0);
+  const revenue = regRevenue + sponsorRevenue + otherIn;
+  const budget = cb.budgetlines.reduce((a, l) => a + num(l.amp_budgetamount), 0);
+  const actual = done.reduce((a, l) => a + num(l.amp_actualamount || l.amp_budgetamount), 0);
+  const shareType = lbl("partnersharetype", p.amp_partnersharetype);
+  const share = shareType === "Fixed amount" ? num(p.amp_partnershareamount) : Math.round(revenue * num(p.amp_partnersharepercent)) / 100;
+  const present = cb.registrations.filter((r) => r.amp_ispresent).length;
+  const workshops = cb.workshops.map((w) => {
+    const lines = cb.budgetlines.filter((l) => lid(l, "workshopid") === w.amp_workshopid);
+    const items = cb.items.filter((i) => lid(i, "workshopid") === w.amp_workshopid);
+    const paidRegs = new Set(cb.registrations.filter((r) => ["Paid", "Partly paid"].includes(lbl("registrationpaymentstatus", r.amp_paymentstatus))).map((r) => r.amp_registrationid));
+    const wRevenue = items.filter((i) => paidRegs.has(lid(i, "registrationid"))).reduce((a, i) => a + num(i.amp_fee), 0);
+    const wBudget = lines.reduce((a, l) => a + num(l.amp_budgetamount), 0);
+    const wActual = lines.filter(lineDone).reduce((a, l) => a + num(l.amp_actualamount || l.amp_budgetamount), 0);
+    return { w, budget: wBudget, actual: wActual, revenue: wRevenue, net: wRevenue - wActual, registered: items.length };
+  });
+  return { revenue, regRevenue, sponsorRevenue, otherIn, budget, actual, share, net: revenue - actual - share, registered: cb.registrations.length, present, workshops };
+}
+
+export async function saveTotals(cb: ConfBundle) {
+  const t = computeTotals(cb);
+  const p = cb.program;
+  const isFixed = lbl("partnersharetype", p.amp_partnersharetype) === "Fixed amount";
+  await update("program", p.amp_programid, {
+    amp_totalbudget: t.budget, amp_totalactualcost: t.actual, amp_totalrevenue: t.revenue, amp_netresult: t.net,
+    amp_registeredcount: t.registered, amp_attendedcount: t.present, ...(isFixed ? {} : { amp_partnershareamount: t.share }),
+  });
+  for (const w of t.workshops) {
+    await update("workshop", w.w.amp_workshopid, {
+      amp_totalbudget: w.budget, amp_totalactualcost: w.actual, amp_totalrevenue: w.revenue, amp_netresult: w.net, amp_registeredcount: w.registered,
+    });
+  }
+  // Budget-line payment status from Out payments; sponsorship amount received from In payments
+  for (const l of cb.budgetlines) {
+    const pays = cb.payments.filter((x) => lid(x, "budgetlineid") === l.amp_budgetlineid && lbl("paymentrecordstatus", x.amp_paymentstatus) === "Paid");
+    const paid = pays.reduce((a, x) => a + num(x.amp_amount), 0);
+    const due = num(l.amp_actualamount || l.amp_budgetamount);
+    const status = !pays.length ? "Unpaid" : paid >= due && due > 0 ? "Paid" : pays.every((x) => lbl("paymenttype", x.amp_paymenttype) === "Deposit") ? "Deposit paid" : "Partly paid";
+    const last = pays.map((x) => String(x.amp_paiddate ?? "")).sort().pop() || null;
+    if (lbl("linepaymentstatus", l.amp_paymentstatus) !== status || (last && l.amp_lastpaymentdate?.slice?.(0, 10) !== last))
+      await update("budgetline", l.amp_budgetlineid, { amp_paymentstatus: C("linepaymentstatus", status), amp_lastpaymentdate: last, amp_isdone: lineDone(l) });
+  }
+  for (const sp of cb.sponsorships) {
+    const rec = cb.payments.filter((x) => lid(x, "sponsorshipid") === sp.amp_sponsorshipid && lbl("paymentrecordstatus", x.amp_paymentstatus) === "Paid")
+      .reduce((a, x) => a + num(x.amp_amount), 0);
+    if (num(sp.amp_amountreceived) !== rec) await update("sponsorship", sp.amp_sponsorshipid, { amp_amountreceived: rec });
+  }
+}
+
+/** Reload the conference and store its totals (until flows / plug-ins keep them). */
+export async function recalc(programId: string, ref: Ref) {
+  await saveTotals(await loadConf(programId, ref));
+}
+
+// ---- Registration (rule 10) -------------------------------------------------------
+export function newToken() {
+  const b = new Uint8Array(24);
+  crypto.getRandomValues(b);
+  return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+export interface RegistrationInput {
+  fullName: string; email: string; phone?: string; categoryId?: string; source: string; crmReference?: string;
+  workshopIds: string[]; includeConference: boolean; paymentMethodId?: string; amountPaid?: number;
+}
+
+export function feeFor(cb: ConfBundle, categoryId: string | undefined, workshopId: string | null) {
+  const row = cb.pricelists.find((x) => (lid(x, "workshopid") ?? null) === workshopId && lid(x, "categoryid") === categoryId)
+    ?? cb.pricelists.find((x) => (lid(x, "workshopid") ?? null) === workshopId && !lid(x, "categoryid"));
+  return num(row?.amp_fee);
+}
+
+async function findOrCreateContact(fullName: string, email: string, phone?: string) {
+  const found = (await list("contact", { filter: `emailaddress1 eq ${q(email.trim())}`, select: ["contactid", "fullname"], top: 1 }))[0];
+  if (found) return found.contactid as string;
+  const [first, ...rest] = fullName.trim().split(/\s+/);
+  const c = await create("contact", { firstname: rest.length ? first : null, lastname: rest.length ? rest.join(" ") : first, emailaddress1: email.trim(), telephone1: phone || null });
+  return c.contactid as string;
+}
+
+export async function registerAttendee(s: Session, cb: ConfBundle, r: RegistrationInput) {
+  if (!s.confHas(CPOS.REG)) fail("This activity belongs to another Position");
+  if (!filled(r.fullName) || !filled(r.email)) fail("Name and email are required");
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(r.email.trim())) fail("Enter a valid email address");
+  if (!r.includeConference && !r.workshopIds.length) fail("Book the conference and/or at least one workshop");
+  if (!cb.pricelists.length) fail("Set the price list before registering attendees");
+  const contactId = await findOrCreateContact(r.fullName, r.email, r.phone);
+  if (cb.registrations.some((x) => lid(x, "contactid") === contactId)) fail("This person is already registered for this conference");
+  const items: { type: "Conference" | "Workshop"; workshopId: string | null; fee: number }[] = [
+    ...(r.includeConference ? [{ type: "Conference" as const, workshopId: null, fee: feeFor(cb, r.categoryId, null) }] : []),
+    ...r.workshopIds.map((w) => ({ type: "Workshop" as const, workshopId: w, fee: feeFor(cb, r.categoryId, w) })),
+  ];
+  const due = items.reduce((a, i) => a + i.fee, 0); // combined rule: Add fees (default) — TODO(BIZ) bundle price
+  const paid = num(r.amountPaid);
+  const status = due === 0 ? "Complimentary" : paid <= 0 ? "Unpaid" : paid >= due ? "Paid" : "Partly paid";
+  const reg = await create("registration", {
+    amp_name: r.fullName.trim(), ...childFixed(cb.program), ...bind("contactid", "contact", contactId),
+    amp_email: r.email.trim(), amp_phone: r.phone || null,
+    ...(r.categoryId ? bind("categoryid", "masterdata", r.categoryId) : {}),
+    ...(r.paymentMethodId ? bind("paymentmethodid", "masterdata", r.paymentMethodId) : {}),
+    amp_source: C("registrationsource", r.source), amp_crmreference: r.crmReference || null,
+    amp_amountdue: due, amp_amountpaid: paid, amp_paymentstatus: C("registrationpaymentstatus", status),
+    amp_qrtoken: newToken(), amp_ispresent: false, amp_surveystatus: C("surveystatus", "Not sent"),
+  });
+  for (const i of items) {
+    await create("registrationitem", {
+      amp_name: `${r.fullName.trim()} · ${i.type === "Conference" ? "Conference" : cb.workshops.find((w) => w.amp_workshopid === i.workshopId)?.amp_name ?? "Workshop"}`,
+      ...bind("registrationid", "registration", reg.amp_registrationid), ...currencyBind(cb.program),
+      amp_itemtype: C("itemtype", i.type), ...(i.workshopId ? bind("workshopid", "workshop", i.workshopId) : {}), amp_fee: i.fee,
+    });
+  }
+  return reg;
+}
+
+export async function recordPayment(cb: ConfBundle, reg: Rec, amountPaid: number) {
+  const due = num(reg.amp_amountdue);
+  const status = due === 0 ? "Complimentary" : amountPaid <= 0 ? "Unpaid" : amountPaid >= due ? "Paid" : "Partly paid";
+  await update("registration", reg.amp_registrationid, { amp_amountpaid: amountPaid, amp_paymentstatus: C("registrationpaymentstatus", status) });
+}
+
+// ---- Attendance scans (rules 11–12) ---------------------------------------------------
+export interface ScanInput { token: string; point: "Entry" | "Lunch" | "Workshop"; eventDayId: string; workshopId?: string; deviceId: string; scannedOn: string }
+export interface ScanResult { result: string; name?: string; message: string }
+
+export const scanKey = (regId: string, point: string, dayId: string, workshopId?: string) => `${regId}|${point}|${dayId}|${workshopId ?? ""}`;
+
+export async function recordScan(s: Session, program: Rec, x: ScanInput): Promise<ScanResult> {
+  const reg = (await list("registration", { filter: `amp_qrtoken eq ${q(x.token.trim())} and _amp_programid_value eq ${program.amp_programid}`, top: 1 }))[0];
+  const base: Rec = {
+    amp_name: `${x.point} · ${x.scannedOn.slice(0, 16).replace("T", " ")}`, ...bind("programid", "program", program.amp_programid),
+    amp_scanpoint: C("scanpoint", x.point), ...bind("eventdayid", "eventday", x.eventDayId),
+    ...(x.workshopId ? bind("workshopid", "workshop", x.workshopId) : {}),
+    amp_scannedon: x.scannedOn, amp_syncedon: nowIso(), amp_deviceid: x.deviceId, ...bind("scannedbyid", "systemuser", s.userId),
+  };
+  const reject = async (result: string, message: string, name?: string, regId?: string): Promise<ScanResult> => {
+    // Rejected rows get their own unique key so they never collide with the uniqueness key of accepted scans
+    await create("attendancescan", { ...base, ...(regId ? bind("registrationid", "registration", regId) : {}), amp_result: C("scanresult", result), amp_uniquekey: `rejected|${newToken()}` });
+    return { result, name, message };
+  };
+  if (!reg) return reject("Rejected – invalid", "This QR code is not valid for this conference");
+  const name = reg.amp_name as string;
+  if (x.point === "Workshop") {
+    if (!x.workshopId) return reject("Rejected – invalid", "Choose the workshop being scanned", name, reg.amp_registrationid);
+    if (program.amp_workshopscancontrol) {
+      const booked = await list("registrationitem", { filter: `_amp_registrationid_value eq ${reg.amp_registrationid} and _amp_workshopid_value eq ${x.workshopId}`, top: 1 });
+      if (!booked.length) return reject("Rejected – not booked", `${name} did not book this workshop`, name, reg.amp_registrationid);
+    }
+  }
+  const key = scanKey(reg.amp_registrationid, x.point, x.eventDayId, x.point === "Workshop" ? x.workshopId : undefined);
+  try {
+    await create("attendancescan", { ...base, ...bind("registrationid", "registration", reg.amp_registrationid), amp_result: C("scanresult", "Accepted"), amp_uniquekey: key });
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (/duplicate|already exists|0x80060892|unique/i.test(msg)) return reject("Rejected – already used", `${name} was already scanned at ${x.point} today`, name, reg.amp_registrationid);
+    throw e;
+  }
+  if (x.point === "Entry" && !reg.amp_ispresent) await update("registration", reg.amp_registrationid, { amp_ispresent: true });
+  return { result: "Accepted", name, message: `${name} — ${x.point} accepted` };
+}
+
+// ---- Survey and certificates (rules 13–14) ------------------------------------------------
+export const certificateEligible = (program: Rec, reg: Rec) =>
+  lbl("surveystatus", reg.amp_surveystatus) === "Completed" &&
+  (lbl("certificaterule", program.amp_certificaterule) === "Survey only" || !!reg.amp_ispresent);
+
+export async function sendSurvey(cb: ConfBundle) {
+  const last = lastEventDay(cb);
+  if (!last || todayIso() <= last) fail("The survey is sent after the last conference day");
+  const targets = cb.registrations.filter((r) => r.amp_ispresent && lbl("surveystatus", r.amp_surveystatus) === "Not sent");
+  // TODO(DEV): email through the shared mailbox flow; the app records that the survey was sent
+  for (const r of targets) await update("registration", r.amp_registrationid, { amp_surveystatus: C("surveystatus", "Sent") });
+  return targets.length;
+}
+
+export async function recordSurvey(cb: ConfBundle, reg: Rec, score: number, comments: string, link?: string) {
+  if (score < 0 || score > 5) fail("Score must be between 0 and 5");
+  const existing = await list("surveyresponse", { filter: `_amp_registrationid_value eq ${reg.amp_registrationid}`, top: 1 });
+  const payload = { amp_overallscore: score, amp_comments: comments || null, amp_responselink: link || null, amp_submittedon: nowIso() };
+  if (existing[0]) await update("surveyresponse", existing[0].amp_surveyresponseid, payload);
+  else await create("surveyresponse", { amp_name: `${reg.amp_name} · survey`, ...bind("registrationid", "registration", reg.amp_registrationid), ...payload });
+  const after = { ...reg, amp_surveystatus: C("surveystatus", "Completed") };
+  const eligible = certificateEligible(cb.program, after);
+  await update("registration", reg.amp_registrationid, {
+    amp_surveystatus: C("surveystatus", "Completed"),
+    ...(eligible && !reg.amp_certificateissuedon ? { amp_certificateissuedon: nowIso() } : {}),
+  });
+  return eligible;
+}
+
+// ---- Floor plan (rule 8) ------------------------------------------------------------
+export interface Booth { id: string; name: string; x: number; y: number; w: number; d: number; power: boolean }
+export const parseSockets = (raw: unknown): [number, number][] => {
+  try { const v2 = JSON.parse(String(raw ?? "[]")); return Array.isArray(v2) ? v2.filter((p) => Array.isArray(p) && p.length === 2).map((p) => [Number(p[0]), Number(p[1])]) : []; }
+  catch { return []; }
+};
+export function boothProblems(b: Booth, others: Booth[], areaW: number, areaD: number, sockets: [number, number][]) {
+  const errors: string[] = [], warnings: string[] = [];
+  if (b.x < 0 || b.y < 0 || b.x + b.w > areaW || b.y + b.d > areaD) errors.push(`${b.name}: the booth is outside the exhibition area`);
+  for (const o of others) {
+    if (o.id === b.id) continue;
+    if (b.x < o.x + o.w && o.x < b.x + b.w && b.y < o.y + o.d && o.y < b.y + b.d) errors.push(`${b.name} overlaps ${o.name}`);
+  }
+  if (b.power) {
+    const near = sockets.some(([sx, sy]) => {
+      const dx = Math.max(b.x - sx, 0, sx - (b.x + b.w)), dy = Math.max(b.y - sy, 0, sy - (b.y + b.d));
+      return Math.hypot(dx, dy) <= 1;
+    });
+    if (!near) warnings.push(`${b.name} needs power but no socket is within 1 m`);
+  }
+  return { errors, warnings };
+}
+
+// ---- Cancel / postpone (rule 21) ------------------------------------------------------
+export async function cancelOrPostpone(s: Session, cb: ConfBundle, action: "Cancelled" | "Postponed", reason: string, newDate?: string) {
+  if (!s.isConfManager) fail("Only the Conference Manager can cancel or postpone a conference");
+  if (!filled(reason)) fail("Enter the reason");
+  if (action === "Postponed" && !filled(newDate)) fail("Enter the new date for a postponed conference");
+  await update("program", cb.program.amp_programid, {
+    amp_programstatus: C("programstatus", action), amp_statusnote: reason, ...(action === "Postponed" ? { amp_postponedto: newDate } : {}),
+  });
+  if (action === "Cancelled") {
+    for (const a of cb.assignments.filter((x) => lbl("assignmentstatus", x.amp_assignmentstatus) === "Open"))
+      await update("assignment", a.amp_assignmentid, { amp_assignmentstatus: C("assignmentstatus", "Cancelled") });
+  }
+  const owner = lid(cb.program, "programownerid");
+  if (owner) await notifyUser(owner, `Conference ${action.toLowerCase()}`, `${cb.program.amp_name}: ${reason}`, cb.program.amp_programid, "Decision");
+}
+

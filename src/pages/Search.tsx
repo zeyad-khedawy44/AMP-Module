@@ -5,6 +5,8 @@ import { useTable } from "../lib/dv";
 import { programLabel } from "../lib/hooks";
 import { choiceLabel, lname, type Rec } from "../lib/model";
 import { useSession } from "../lib/session";
+import { usePrograms } from "../lib/hooks";
+import { ofEntity, useEntity, useIsManager } from "../lib/entity";
 
 interface Hit { id: string; title: string; sub: string; badge?: string; to?: string; href?: string }
 
@@ -32,8 +34,10 @@ export function SearchPage() {
   const s = useSession();
   const [params] = useSearchParams();
   const term = (params.get("q") ?? "").trim().toLowerCase();
-  const programs = useTable("program");
-  const tasks = useTable("task", s.isManager ? {} : { filter: `_ownerid_value eq ${s.userId}` });
+  const { entity } = useEntity();
+  const isMgr = useIsManager();
+  const programs = usePrograms(entity);
+  const tasks = useTable("task", isMgr ? {} : { filter: `_ownerid_value eq ${s.userId}` });
   const assignments = useTable("assignment");
   const instructors = useTable("instructor");
   const documents = useTable("document");
@@ -43,9 +47,9 @@ export function SearchPage() {
   const m = (...vals: (string | undefined | null)[]) => !!term && vals.some((x) => (x ?? "").toLowerCase().includes(term));
   const progHits: Hit[] = (programs.data ?? []).filter((p) => m(p.amp_name, p.amp_programcode, p.amp_objective))
     .map((p) => ({ id: p.amp_programid, title: programLabel(p), sub: `${lname(p, "currentstageid")} · ${fmtDate(p.amp_startdate)} – ${fmtDate(p.amp_enddate)}`, badge: choiceLabel("programstatus", p.amp_programstatus), to: `/programs/${p.amp_programid}` }));
-  const taskHits: Hit[] = (tasks.data ?? []).filter((t) => m(t.amp_name, t.amp_notes))
+  const taskHits: Hit[] = ofEntity(tasks.data, entity).filter((t) => m(t.amp_name, t.amp_notes))
     .map((t) => ({ id: t.amp_taskid, title: t.amp_name, sub: `Due ${fmtDate(t.amp_duedate)} · ${lname(t, "programid") || choiceLabel("taskproject", t.amp_project)}`, badge: choiceLabel("taskstatus", t.amp_taskstatus), to: "/tasks" }));
-  const assignHits: Hit[] = (assignments.data ?? []).filter((a) => m(a.amp_name, lname(a, "programid")))
+  const assignHits: Hit[] = ofEntity(assignments.data, entity).filter((a) => m(a.amp_name, lname(a, "programid")))
     .map((a: Rec) => ({ id: a.amp_assignmentid, title: a.amp_name, sub: `${lname(a, "programid")} · ${a["_amp_ownerpositionid_value@OData.Community.Display.V1.FormattedValue"] ?? ""}`, badge: choiceLabel("assignmentstatus", a.amp_assignmentstatus), to: `/programs/${a._amp_programid_value}` }));
   const instHits: Hit[] = (instructors.data ?? []).filter((i) => m(i.amp_name, i.amp_email, lname(i, "specialtyid")))
     .map((i) => ({ id: i.amp_instructorid, title: i.amp_name, sub: [lname(i, "specialtyid"), choiceLabel("instructorlevel", i.amp_level), i.amp_email].filter(Boolean).join(" · "), badge: choiceLabel("availability", i.amp_availability), to: "/instructors" }));

@@ -27,6 +27,55 @@
           "x-ms-read-only": true,
           "maxLength": 200
         },
+        "amp_activityoutcome": {
+          "type": "string",
+          "title": "Activity Outcome",
+          "x-ms-dataverse-attribute": "amp_activityoutcome",
+          "x-ms-dataverse-type": "PicklistType",
+          "x-ms-schema-name": "amp_activityoutcome",
+          "enum": [
+            "Follow-up",
+            "Yes",
+            "No"
+          ],
+          "x-ms-enum-values": [
+            749320000,
+            749320001,
+            749320002
+          ],
+          "Color": [
+            null,
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "c0d501c4-f1f6-f111-a2d0-00224882d001",
+          "x-ms-isGlobal": true,
+          "x-ms-optionsetdisplayname": "Activity Outcome",
+          "x-ms-optionSetType": "Picklist"
+        },
+        "amp_activityoutcomename": {
+          "type": "string",
+          "title": "amp_activityoutcomename",
+          "x-ms-dataverse-attribute": "amp_activityoutcomename",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "amp_activityoutcomeName",
+          "x-ms-read-only": true
+        },
+        "amp_amount": {
+          "type": "string",
+          "title": "Amount",
+          "x-ms-dataverse-attribute": "amp_amount",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "amp_amount"
+        },
+        "amp_amount_base": {
+          "type": "string",
+          "title": "Amount (Base)",
+          "x-ms-dataverse-attribute": "amp_amount_base",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "amp_amount_Base",
+          "x-ms-read-only": true
+        },
         "amp_contactid": {
           "type": "string",
           "title": "Contact",
@@ -141,6 +190,22 @@
           "x-ms-schema-name": "amp_outcome",
           "maxLength": 4000
         },
+        "amp_partnerid": {
+          "type": "string",
+          "title": "Partner",
+          "x-ms-dataverse-attribute": "amp_partnerid",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "amp_partnerid"
+        },
+        "amp_partneridname": {
+          "type": "string",
+          "title": "amp_partneridname",
+          "x-ms-dataverse-attribute": "amp_partneridname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_partneridName",
+          "x-ms-read-only": true,
+          "maxLength": 200
+        },
         "amp_programid": {
           "type": "string",
           "title": "Program",
@@ -156,6 +221,54 @@
           "x-ms-schema-name": "amp_programidName",
           "x-ms-read-only": true,
           "maxLength": 200
+        },
+        "amp_programinstructorid": {
+          "type": "string",
+          "title": "Program Faculty",
+          "x-ms-dataverse-attribute": "amp_programinstructorid",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "amp_programinstructorid"
+        },
+        "amp_programinstructoridname": {
+          "type": "string",
+          "title": "amp_programinstructoridname",
+          "x-ms-dataverse-attribute": "amp_programinstructoridname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_programinstructoridName",
+          "x-ms-read-only": true,
+          "maxLength": 200
+        },
+        "amp_sponsorshipid": {
+          "type": "string",
+          "title": "Sponsorship",
+          "x-ms-dataverse-attribute": "amp_sponsorshipid",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "amp_sponsorshipid"
+        },
+        "amp_sponsorshipidname": {
+          "type": "string",
+          "title": "amp_sponsorshipidname",
+          "x-ms-dataverse-attribute": "amp_sponsorshipidname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_sponsorshipidName",
+          "x-ms-read-only": true,
+          "maxLength": 300
+        },
+        "amp_venueoptionid": {
+          "type": "string",
+          "title": "Venue Option",
+          "x-ms-dataverse-attribute": "amp_venueoptionid",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "amp_venueoptionid"
+        },
+        "amp_venueoptionidname": {
+          "type": "string",
+          "title": "amp_venueoptionidname",
+          "x-ms-dataverse-attribute": "amp_venueoptionidname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_venueoptionidName",
+          "x-ms-read-only": true,
+          "maxLength": 300
         },
         "amp_visitdate": {
           "type": "string",
@@ -313,6 +426,14 @@
           "x-ms-read-only": true,
           "required": true,
           "maxLength": 100
+        },
+        "exchangerate": {
+          "type": "string",
+          "title": "Exchange Rate",
+          "x-ms-dataverse-attribute": "exchangerate",
+          "x-ms-dataverse-type": "DecimalType",
+          "x-ms-schema-name": "ExchangeRate",
+          "x-ms-read-only": true
         },
         "importsequencenumber": {
           "type": "string",
@@ -529,6 +650,22 @@
           "x-ms-dataverse-attribute": "timezoneruleversionnumber",
           "x-ms-dataverse-type": "IntegerType",
           "x-ms-schema-name": "TimeZoneRuleVersionNumber"
+        },
+        "transactioncurrencyid": {
+          "type": "string",
+          "title": "Currency",
+          "x-ms-dataverse-attribute": "transactioncurrencyid",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "TransactionCurrencyId"
+        },
+        "transactioncurrencyidname": {
+          "type": "string",
+          "title": "transactioncurrencyidname",
+          "x-ms-dataverse-attribute": "transactioncurrencyidname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "TransactionCurrencyIdName",
+          "x-ms-read-only": true,
+          "maxLength": 100
         },
         "utcconversiontimezonecode": {
           "type": "string",

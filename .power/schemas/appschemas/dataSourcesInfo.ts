@@ -47,6 +47,20 @@ export const dataSourcesInfo = {
     "dataSourceType": "Dataverse",
     "apis": {}
   },
+  "amp_attendancescans": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "amp_attendancescanid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "amp_budgetlines": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "amp_budgetlineid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
   "amp_commercials": {
     "tableId": "",
     "version": "",
@@ -58,6 +72,13 @@ export const dataSourcesInfo = {
     "tableId": "",
     "version": "",
     "primaryKey": "contactid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "transactioncurrencies": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "transactioncurrencyid",
     "dataSourceType": "Dataverse",
     "apis": {}
   },
@@ -103,10 +124,38 @@ export const dataSourcesInfo = {
     "dataSourceType": "Dataverse",
     "apis": {}
   },
+  "environmentvariabledefinitions": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "environmentvariabledefinitionid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "environmentvariablevalues": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "environmentvariablevalueid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "amp_eventdaies": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "amp_eventdayid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
   "amp_graduateoutcomes": {
     "tableId": "",
     "version": "",
     "primaryKey": "amp_graduateoutcomeid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "amp_guests": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "amp_guestid",
     "dataSourceType": "Dataverse",
     "apis": {}
   },
@@ -145,6 +194,20 @@ export const dataSourcesInfo = {
     "dataSourceType": "Dataverse",
     "apis": {}
   },
+  "amp_marketingdailies": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "amp_marketingdailyid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "amp_marketingplans": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "amp_marketingplanid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
   "amp_masterdatas": {
     "tableId": "",
     "version": "",
@@ -159,10 +222,38 @@ export const dataSourcesInfo = {
     "dataSourceType": "Dataverse",
     "apis": {}
   },
+  "amp_partners": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "amp_partnerid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "amp_payments": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "amp_paymentid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "amp_permits": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "amp_permitid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
   "amp_positions": {
     "tableId": "",
     "version": "",
     "primaryKey": "amp_positionid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "amp_pricelists": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "amp_pricelistid",
     "dataSourceType": "Dataverse",
     "apis": {}
   },
@@ -201,10 +292,45 @@ export const dataSourcesInfo = {
     "dataSourceType": "Dataverse",
     "apis": {}
   },
+  "amp_quotations": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "amp_quotationid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
   "amp_readinesses": {
     "tableId": "",
     "version": "",
     "primaryKey": "amp_readinessid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "amp_registrationitems": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "amp_registrationitemid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "amp_registrations": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "amp_registrationid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "amp_sponsorpackages": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "amp_sponsorpackageid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "amp_sponsorships": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "amp_sponsorshipid",
     "dataSourceType": "Dataverse",
     "apis": {}
   },
@@ -215,6 +341,13 @@ export const dataSourcesInfo = {
     "dataSourceType": "Dataverse",
     "apis": {}
   },
+  "amp_surveyresponses": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "amp_surveyresponseid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
   "systemusers": {
     "tableId": "",
     "version": "",
@@ -222,10 +355,24 @@ export const dataSourcesInfo = {
     "dataSourceType": "Dataverse",
     "apis": {}
   },
+  "amp_venueoptions": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "amp_venueoptionid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
   "amp_visits": {
     "tableId": "",
     "version": "",
     "primaryKey": "amp_visitid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "amp_workshops": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "amp_workshopid",
     "dataSourceType": "Dataverse",
     "apis": {}
   }

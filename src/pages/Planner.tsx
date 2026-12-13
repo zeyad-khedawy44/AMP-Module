@@ -7,6 +7,7 @@ import { C, choiceLabel, lname, type Rec } from "../lib/model";
 import { useTable } from "../lib/dv";
 import { useSession } from "../lib/session";
 import { isOverdue, today } from "../lib/workflow";
+import { ofEntity, useEntity, useIsManager } from "../lib/entity";
 
 const FV = "@OData.Community.Display.V1.FormattedValue";
 type Mode = "week" | "month" | "quarter";
@@ -38,18 +39,20 @@ export function PlannerPage() {
   const nav = useNavigate();
   const [mode, setMode] = useState<Mode>("week");
   const [offset, setOffset] = useState(0);
-  const tasks = useTable("task", s.isManager ? {} : { filter: `_ownerid_value eq ${s.userId}` });
+  const { entity } = useEntity();
+  const isMgr = useIsManager();
+  const tasks = useTable("task", isMgr ? {} : { filter: `_ownerid_value eq ${s.userId}` });
   const assigns = useTable("assignment", { filter: `amp_assignmentstatus eq ${C("assignmentstatus", "Open")}` });
   if (tasks.isLoading || assigns.isLoading) return <Loading />;
 
   const r = range(mode, offset);
   const a = iso(r.start), b = iso(r.end);
   const items: Item[] = [
-    ...(tasks.data ?? []).map((t) => ({
+    ...ofEntity(tasks.data, entity).map((t) => ({
       id: t.amp_taskid, kind: "Task" as const, name: t.amp_name, due: (t.amp_duedate ?? "").slice(0, 10), owner: t[`_ownerid_value${FV}`] ?? "",
       status: choiceLabel("taskstatus", t.amp_taskstatus) || "Not Started", overdue: isOverdue(t), programId: t._amp_programid_value, program: lname(t, "programid"),
     })),
-    ...(assigns.data ?? []).filter((x) => s.isManager || s.positionNames.includes(x[`_amp_ownerpositionid_value${FV}`])).map((x: Rec) => ({
+    ...ofEntity(assigns.data, entity).filter((x) => isMgr || s.positionNames.includes(x[`_amp_ownerpositionid_value${FV}`])).map((x: Rec) => ({
       id: x.amp_assignmentid, kind: "Assignment" as const, name: x.amp_name, due: (x.amp_duedate ?? "").slice(0, 10), owner: x[`_amp_ownerpositionid_value${FV}`] ?? "",
       status: "Open", overdue: !!x.amp_duedate && x.amp_duedate < today(), programId: x._amp_programid_value, program: lname(x, "programid"),
     })),

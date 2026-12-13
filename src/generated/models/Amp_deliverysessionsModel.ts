@@ -23,12 +23,17 @@ export interface Amp_deliverysessionsBase {
   amp_attendance?: number;
   amp_deliverysessionid: string;
   amp_end?: string;
+  "amp_eventdayid@odata.bind"?: string;
+  amp_hall?: string;
   "amp_instructorid@odata.bind"?: string;
   amp_name?: string;
   "amp_programid@odata.bind": string;
+  "amp_programinstructorid@odata.bind"?: string;
   amp_sessionstatus?: Amp_deliverysessionsamp_sessionstatus;
+  "amp_sessiontypeid@odata.bind"?: string;
   amp_start?: string;
   "amp_venueid@odata.bind"?: string;
+  "amp_workshopid@odata.bind"?: string;
   importsequencenumber?: number;
   overriddencreatedon?: string;
   ownerid: string;
@@ -40,10 +45,14 @@ export interface Amp_deliverysessionsBase {
 }
 
 export interface Amp_deliverysessions extends Amp_deliverysessionsBase {
+  amp_eventdayidname?: string;
   amp_instructoridname?: string;
   amp_programidname?: string;
+  amp_programinstructoridname?: string;
   amp_sessionstatusname?: string;
+  amp_sessiontypeidname?: string;
   amp_venueidname?: string;
+  amp_workshopidname?: string;
   createdbyname?: string;
   createdbyyominame: string;
   createdon?: string;
@@ -60,12 +69,20 @@ export interface Amp_deliverysessions extends Amp_deliverysessionsBase {
   statecodename?: string;
   statuscodename?: string;
   versionnumber?: number;
+  amp_eventdayid?: object;
+  _amp_eventdayid_value?: string;
   amp_instructorid?: object;
   _amp_instructorid_value?: string;
   amp_programid?: object;
   _amp_programid_value?: string;
+  amp_programinstructorid?: object;
+  _amp_programinstructorid_value?: string;
+  amp_sessiontypeid?: object;
+  _amp_sessiontypeid_value?: string;
   amp_venueid?: object;
   _amp_venueid_value?: string;
+  amp_workshopid?: object;
+  _amp_workshopid_value?: string;
   createdby?: object;
   _createdby_value?: string;
   createdonbehalfby?: object;

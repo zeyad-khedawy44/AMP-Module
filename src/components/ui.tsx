@@ -76,6 +76,10 @@ const TONES: Record<string, BadgeProps["color"]> = {
   Completed: "success", Done: "success", Approved: "success", Go: "success", Resolved: "success", Won: "success", Contracted: "success", Ready: "success", Delivered: "success", Available: "success", Healthy: "success", Selected: "success",
   Active: "brand", "In Progress": "brand", Preparing: "brand", Submitted: "brand", "Ready for Manager": "brand", Open: "brand", Scheduled: "brand",
   "On Hold": "warning", "Conditional Go": "warning", Returned: "warning", Limited: "warning", "Below Target": "warning", Medium: "warning", Shortlisted: "warning", Overdue: "danger",
+  Yes: "success", Confirmed: "success", Agreed: "success", Obtained: "success", Paid: "success", Accepted: "success", Complimentary: "success",
+  No: "danger", Declined: "danger", "Follow-up": "warning", "In discussion": "brand", "Yes from contact": "brand", Considering: "informative", Invited: "informative",
+  "Not contacted": "informative", "Not started": "informative", "Partly paid": "warning", Unpaid: "warning", "Deposit paid": "warning", Quoted: "informative", Ordered: "brand",
+  Requested: "warning", Booked: "success", "Not needed": "subtle", Invoiced: "brand", Postponed: "warning", Refunded: "subtle",
   Cancelled: "subtle", "N/A": "subtle", Upcoming: "informative", Planned: "informative", Draft: "informative", "Not Started": "informative",
   "No-Go": "danger", High: "danger", Critical: "danger", Unavailable: "danger", Negative: "danger", Rejected: "danger", Lost: "danger", Blocked: "danger",
 };

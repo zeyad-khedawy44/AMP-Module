@@ -12,9 +12,25 @@ export const Amp_masterdatasamp_category = {
   749320006: 'Instructors',
   749320007: 'AttendeeSubtypes',
   749320008: 'PaymentMethods',
-  749320009: 'VisitTypes'
+  749320009: 'VisitTypes',
+  749320010: 'PartnerTypes',
+  749320011: 'SessionTypes',
+  749320012: 'CostCategories',
+  749320013: 'ProductTypes',
+  749320014: 'AttendeeCategories',
+  749320015: 'RoomTypes',
+  749320016: 'TransportTypes',
+  749320017: 'AccreditingBodies',
+  749320018: 'LicensingBodies',
+  749320019: 'SponsorPackageTemplates'
 } as const;
 export type Amp_masterdatasamp_category = keyof typeof Amp_masterdatasamp_category;
+export const Amp_masterdatasamp_entity = {
+  749320000: 'Academy',
+  749320001: 'Conference',
+  749320002: 'Shared'
+} as const;
+export type Amp_masterdatasamp_entity = keyof typeof Amp_masterdatasamp_entity;
 export const Amp_masterdatasstatecode = {
   0: 'Active',
   1: 'Inactive'
@@ -28,6 +44,7 @@ export type Amp_masterdatasstatuscode = keyof typeof Amp_masterdatasstatuscode;
 
 export interface Amp_masterdatasBase {
   amp_category: Amp_masterdatasamp_category;
+  amp_entity?: Amp_masterdatasamp_entity;
   amp_masterdataid: string;
   amp_name: string;
   amp_sortorder?: number;
@@ -43,6 +60,7 @@ export interface Amp_masterdatasBase {
 
 export interface Amp_masterdatas extends Amp_masterdatasBase {
   amp_categoryname?: string;
+  amp_entityname?: string;
   createdbyname?: string;
   createdbyyominame: string;
   createdon?: string;

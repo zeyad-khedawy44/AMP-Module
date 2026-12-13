@@ -6,12 +6,13 @@ import { Empty, Loading, PageHeader, Section, StatusBadge, useStyles } from "../
 import { useTable } from "../lib/dv";
 import { programLabel, useRefreshAll } from "../lib/hooks";
 import { bind, choiceLabel, choiceOptions, lid, lname, type Rec } from "../lib/model";
+import { usePrograms } from "../lib/hooks";
 
 export function PlanPage() {
   const s = useStyles();
   const refresh = useRefreshAll();
   const acts = useTable("operationalactivity", { filter: "statecode eq 0" });
-  const programs = useTable("program", { filter: "statecode eq 0" });
+  const programs = usePrograms("Academy", { filter: "statecode eq 0" });
   const visits = useTable("visit", { filter: "statecode eq 0" });
   const [programId, setProgramId] = useState("");
   const [lane, setLane] = useState<number | null>(null);

@@ -7,7 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { create, list, q, update, useTable } from "../lib/dv";
 import {
-  bind, choiceLabel, choiceOptions, fields as tableFields, lid, lname, MASTER_CATEGORY, pk, type AnyTable, type Field, type Rec, type TableName,
+  bind, choiceLabel, choiceOptions, fields as tableFields, lid, lname, masterCategoryMatches, pk, type AnyTable, type Field, type Rec, type TableName,
 } from "../lib/model";
 import { useAction, useStyles } from "./ui";
 
@@ -107,9 +107,8 @@ function SearchLookup({ target, value, onChange, disabled }: { target: AnyTable;
 function ListLookup({ field, value, onChange, disabled, filterRecords }: { field: Field; value: LookupVal | null; onChange: (v: LookupVal | null) => void; disabled?: boolean; filterRecords?: (r: Rec) => boolean }) {
   const target = field.target as TableName;
   const { data = [] } = useTable(target, { filter: "statecode eq 0" });
-  const cat = target === "masterdata" ? MASTER_CATEGORY[field.short] : undefined;
   const items = data
-    .filter((r) => !cat || choiceLabel("masterdatacategory", r.amp_category) === cat)
+    .filter((r) => target !== "masterdata" || masterCategoryMatches(field.short, r.amp_category))
     .filter((r) => !filterRecords || filterRecords(r))
     .map((r) => ({ id: r[pk(target)], name: (target === "program" && r.amp_programcode ? `${r.amp_programcode} · ` : "") + (r.amp_name ?? "") }))
     .sort((a, b) => a.name.localeCompare(b.name));

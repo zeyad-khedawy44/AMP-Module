@@ -8,6 +8,8 @@ import { programLabel } from "../lib/hooks";
 import { choiceLabel, choiceOptions, lname, type Rec } from "../lib/model";
 import { useSession } from "../lib/session";
 import { isOverdue, today } from "../lib/workflow";
+import { usePrograms } from "../lib/hooks";
+import { ofEntity } from "../lib/entity";
 
 const FV = "@OData.Community.Display.V1.FormattedValue";
 type Kind = "weekly" | "monthly" | "quarterly" | "program" | "summary";
@@ -48,16 +50,16 @@ export function ReportsPage() {
   const [anchor, setAnchor] = useState(today());
   const [f, setF] = useState({ project: "", status: "", priority: "" });
   const tasks = useTable("task", s.isManager ? {} : { filter: `_ownerid_value eq ${s.userId}` });
-  const programs = useTable("program", { filter: "statecode eq 0" });
+  const programs = usePrograms("Academy", { filter: "statecode eq 0" });
   const assignments = useTable("assignment");
   const finance = useTable("finance");
   if (tasks.isLoading || programs.isLoading || assignments.isLoading) return <Loading />;
 
-  const T = (tasks.data ?? []).filter((t) =>
+  const T = ofEntity(tasks.data, "Academy").filter((t) =>
     (!f.project || choiceLabel("taskproject", t.amp_project) === f.project) &&
     (!f.status || choiceLabel("taskstatus", t.amp_taskstatus) === f.status) &&
     (!f.priority || choiceLabel("priority", t.amp_priority) === f.priority));
-  const P = programs.data ?? [], A = assignments.data ?? [], F = finance.data ?? [];
+  const P = programs.data ?? [], A = ofEntity(assignments.data, "Academy"), F = finance.data ?? [];
   const [from, to, label] = period(kind, anchor);
   const inP = (d?: string) => !!d && d.slice(0, 10) >= from && d.slice(0, 10) <= to;
 
@@ -159,7 +161,7 @@ export function ReportsPage() {
         const rev = F.reduce((n, x) => n + (Number(x.amp_actualrevenue) || 0), 0);
         const cost = F.reduce((n, x) => n + (Number(x.amp_actualcost) || 0), 0);
         const budget = P.reduce((n, x) => n + (Number(x.amp_preliminarybudget) || 0), 0);
-        const allT = tasks.data ?? [];
+        const allT = ofEntity(tasks.data, "Academy");
         const done = allT.filter((t) => choiceLabel("taskstatus", t.amp_taskstatus) === "Completed").length;
         const byStatus = choiceOptions("programstatus").map((o) => [o.label, P.filter((p) => p.amp_programstatus === o.value).length] as const);
         return (

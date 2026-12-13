@@ -7,6 +7,8 @@ import { useTable } from "../lib/dv";
 import { programLabel } from "../lib/hooks";
 import { choiceLabel, lname, type Rec } from "../lib/model";
 import { useSession } from "../lib/session";
+import { usePrograms } from "../lib/hooks";
+import { ofEntity, useEntity, useIsManager } from "../lib/entity";
 
 const FV = "@OData.Community.Display.V1.FormattedValue";
 type TabKey = "completed" | "program" | "system";
@@ -33,15 +35,17 @@ export function HistoryPage() {
   const nav = useNavigate();
   const [tab, setTab] = useState<TabKey>("completed");
   const [programId, setProgramId] = useState<string>("");
-  const programs = useTable("program");
-  const tasks = useTable("task", s.isManager ? {} : { filter: `_ownerid_value eq ${s.userId}` });
+  const { entity } = useEntity();
+  const isMgr = useIsManager();
+  const programs = usePrograms(entity);
+  const tasks = useTable("task", isMgr ? {} : { filter: `_ownerid_value eq ${s.userId}` });
   const assignments = useTable("assignment");
   const stages = useTable("programstage");
   const documents = useTable("document");
   const visits = useTable("visit");
   if (programs.isLoading || tasks.isLoading || assignments.isLoading) return <Loading />;
 
-  const P = programs.data ?? [], T = tasks.data ?? [], A = assignments.data ?? [], S = stages.data ?? [];
+  const P = programs.data ?? [], T = ofEntity(tasks.data, entity), A = ofEntity(assignments.data, entity), S = stages.data ?? [];
   const doneTasks = T.filter((t) => ["Completed", "Cancelled"].includes(choiceLabel("taskstatus", t.amp_taskstatus)));
   const doneAssign = A.filter((a) => ["Completed", "Cancelled"].includes(choiceLabel("assignmentstatus", a.amp_assignmentstatus)));
 

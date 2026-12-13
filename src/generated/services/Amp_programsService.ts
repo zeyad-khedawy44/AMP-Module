@@ -4,6 +4,7 @@
  */
 
 import type { Amp_programsBase, Amp_programs } from '../models/Amp_programsModel';
+import type { Amp_programsUploadColumnName } from '../models/Amp_programsModel';
 import type { GetEntityMetadataOptions, EntityMetadata } from '@microsoft/power-apps/data/metadata/dataverse';
 import type { IGetOptions, IGetAllOptions } from '../models/CommonModels';
 import type { IOperationResult } from '@microsoft/power-apps/data';
@@ -68,5 +69,18 @@ export class Amp_programsService {
         },
       },
     });
+  }
+
+  public static async upload(id: string, columnName: Amp_programsUploadColumnName, file: File, fileDisplayName?: string): Promise<IOperationResult<void>> {
+    const arrayBuffer = await file.arrayBuffer();
+    const data = new Uint8Array(arrayBuffer);
+    const result = await Amp_programsService.client.uploadFileToRecord(
+      Amp_programsService.dataSourceName,
+      id,
+      columnName,
+      fileDisplayName || file.name,
+      data,
+    );
+    return result;
   }
 }

@@ -10,6 +10,142 @@
       "x-ms-dataverse-primary-id": "amp_stagedefinitionid",
       "x-ms-dataverse-primary-name": "amp_name",
       "properties": {
+        "amp_completionrule": {
+          "type": "string",
+          "title": "Completion Rule Key",
+          "x-ms-dataverse-attribute": "amp_completionrule",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_completionrule",
+          "maxLength": 100
+        },
+        "amp_entity": {
+          "type": "string",
+          "title": "Entity",
+          "x-ms-dataverse-attribute": "amp_entity",
+          "x-ms-dataverse-type": "PicklistType",
+          "x-ms-schema-name": "amp_entity",
+          "required": true,
+          "enum": [
+            "Academy",
+            "Conference",
+            "Shared"
+          ],
+          "x-ms-enum-values": [
+            749320000,
+            749320001,
+            749320002
+          ],
+          "Color": [
+            null,
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "7a6494bd-f1f6-f111-a2d0-00224882d001",
+          "x-ms-isGlobal": true,
+          "x-ms-optionsetdisplayname": "Entity",
+          "x-ms-optionSetType": "Picklist"
+        },
+        "amp_entityname": {
+          "type": "string",
+          "title": "amp_entityname",
+          "x-ms-dataverse-attribute": "amp_entityname",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "amp_entityName",
+          "x-ms-read-only": true
+        },
+        "amp_gatemode": {
+          "type": "string",
+          "title": "Gate Mode",
+          "x-ms-dataverse-attribute": "amp_gatemode",
+          "x-ms-dataverse-type": "PicklistType",
+          "x-ms-schema-name": "amp_gatemode",
+          "enum": [
+            "Sequential",
+            "Prerequisites"
+          ],
+          "x-ms-enum-values": [
+            749320000,
+            749320001
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "7f6494bd-f1f6-f111-a2d0-00224882d001",
+          "x-ms-isGlobal": true,
+          "x-ms-optionsetdisplayname": "Gate Mode",
+          "x-ms-optionSetType": "Picklist"
+        },
+        "amp_gatemodename": {
+          "type": "string",
+          "title": "amp_gatemodename",
+          "x-ms-dataverse-attribute": "amp_gatemodename",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "amp_gatemodeName",
+          "x-ms-read-only": true
+        },
+        "amp_isongoing": {
+          "type": "string",
+          "title": "Ongoing",
+          "x-ms-dataverse-attribute": "amp_isongoing",
+          "x-ms-dataverse-type": "BooleanType",
+          "x-ms-schema-name": "amp_isongoing",
+          "enum": [
+            "No",
+            "Yes"
+          ],
+          "x-ms-enum-values": [
+            0,
+            1
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "9cf05400-f5f6-f111-a2d0-00224882d001",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "Ongoing",
+          "x-ms-optionSetType": "Boolean"
+        },
+        "amp_isongoingname": {
+          "type": "string",
+          "title": "amp_isongoingname",
+          "x-ms-dataverse-attribute": "amp_isongoingname",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "amp_isongoingName",
+          "x-ms-read-only": true
+        },
+        "amp_isoptional": {
+          "type": "string",
+          "title": "Optional",
+          "x-ms-dataverse-attribute": "amp_isoptional",
+          "x-ms-dataverse-type": "BooleanType",
+          "x-ms-schema-name": "amp_isoptional",
+          "enum": [
+            "No",
+            "Yes"
+          ],
+          "x-ms-enum-values": [
+            0,
+            1
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "97f05400-f5f6-f111-a2d0-00224882d001",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "Optional",
+          "x-ms-optionSetType": "Boolean"
+        },
+        "amp_isoptionalname": {
+          "type": "string",
+          "title": "amp_isoptionalname",
+          "x-ms-dataverse-attribute": "amp_isoptionalname",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "amp_isoptionalName",
+          "x-ms-read-only": true
+        },
         "amp_name": {
           "type": "string",
           "title": "Stage Name",
@@ -43,6 +179,14 @@
           "x-ms-dataverse-type": "MemoType",
           "x-ms-schema-name": "amp_ownerpositions",
           "maxLength": 4000
+        },
+        "amp_prerequisites": {
+          "type": "string",
+          "title": "Prerequisite Sequences",
+          "x-ms-dataverse-attribute": "amp_prerequisites",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_prerequisites",
+          "maxLength": 100
         },
         "amp_purpose": {
           "type": "string",
@@ -381,6 +525,7 @@
         }
       },
       "required": [
+        "amp_entity",
         "amp_name",
         "amp_sequence",
         "amp_stagedefinitionid",

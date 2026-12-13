@@ -19,7 +19,20 @@ export const Amp_documentsamp_documenttype = {
   749320013: 'PaymentEvidence',
   749320014: 'PerformanceReport',
   749320015: 'RecruitmentEvidence',
-  749320016: 'Other'
+  749320016: 'Other',
+  749320017: 'Partnercontract',
+  749320018: 'Sponsorcontract',
+  749320019: 'Vendorcontract',
+  749320020: 'Quotation',
+  749320021: 'Invoice',
+  749320022: 'Purchaseorder',
+  749320023: 'Paymentreceipt',
+  749320024: 'Accreditationcertificate',
+  749320025: 'Licence',
+  749320026: 'Badgetemplate',
+  749320027: 'Certificatetemplate',
+  749320028: 'Floorplan',
+  749320029: 'Closingreport'
 } as const;
 export type Amp_documentsamp_documenttype = keyof typeof Amp_documentsamp_documenttype;
 export const Amp_documentsstatecode = {
@@ -35,13 +48,20 @@ export type Amp_documentsstatuscode = keyof typeof Amp_documentsstatuscode;
 
 export interface Amp_documentsBase {
   "amp_activityid@odata.bind"?: string;
+  "amp_budgetlineid@odata.bind"?: string;
   amp_documentid: string;
   amp_documenttype: Amp_documentsamp_documenttype;
   amp_name: string;
   amp_notes?: string;
+  "amp_partnerid@odata.bind"?: string;
+  "amp_paymentid@odata.bind"?: string;
+  "amp_permitid@odata.bind"?: string;
   "amp_programid@odata.bind": string;
+  "amp_sponsorshipid@odata.bind"?: string;
   "amp_stagedefinitionid@odata.bind": string;
   amp_url: string;
+  "amp_vendorid@odata.bind"?: string;
+  "amp_workshopid@odata.bind"?: string;
   importsequencenumber?: number;
   overriddencreatedon?: string;
   ownerid: string;
@@ -54,9 +74,17 @@ export interface Amp_documentsBase {
 
 export interface Amp_documents extends Amp_documentsBase {
   amp_activityidname?: string;
+  amp_budgetlineidname?: string;
   amp_documenttypename?: string;
+  amp_partneridname?: string;
+  amp_paymentidname?: string;
+  amp_permitidname?: string;
   amp_programidname?: string;
+  amp_sponsorshipidname?: string;
   amp_stagedefinitionidname?: string;
+  amp_vendoridname?: string;
+  amp_vendoridyominame?: string;
+  amp_workshopidname?: string;
   createdbyname?: string;
   createdbyyominame: string;
   createdon?: string;
@@ -75,10 +103,24 @@ export interface Amp_documents extends Amp_documentsBase {
   versionnumber?: number;
   amp_activityid?: object;
   _amp_activityid_value?: string;
+  amp_budgetlineid?: object;
+  _amp_budgetlineid_value?: string;
+  amp_partnerid?: object;
+  _amp_partnerid_value?: string;
+  amp_paymentid?: object;
+  _amp_paymentid_value?: string;
+  amp_permitid?: object;
+  _amp_permitid_value?: string;
   amp_programid?: object;
   _amp_programid_value?: string;
+  amp_sponsorshipid?: object;
+  _amp_sponsorshipid_value?: string;
   amp_stagedefinitionid?: object;
   _amp_stagedefinitionid_value?: string;
+  amp_vendorid?: object;
+  _amp_vendorid_value?: string;
+  amp_workshopid?: object;
+  _amp_workshopid_value?: string;
   createdby?: object;
   _createdby_value?: string;
   createdonbehalfby?: object;

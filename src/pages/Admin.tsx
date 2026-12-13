@@ -8,8 +8,10 @@ import { DataTable } from "../components/DataTable";
 import { Empty, Loading, PageHeader, Section, StatusBadge, useAction, useStyles } from "../components/ui";
 import { POSITIONS } from "../lib/config";
 import { create, update, useTable } from "../lib/dv";
+import { useEntity } from "../lib/entity";
+import { useSession } from "../lib/session";
 import { useRefreshAll } from "../lib/hooks";
-import { bind, choiceLabel, choiceOptions, choiceValue, lid, lname, type Rec } from "../lib/model";
+import { bind, choiceLabel, choiceOptions, choiceValue, entityOf, inEntity, lid, lname, type Rec } from "../lib/model";
 import { RuleError } from "../lib/workflow";
 
 const parseModules = (raw: unknown): number[] =>
@@ -21,7 +23,9 @@ function PositionRules() {
   const qc = useQueryClient();
   const refresh = useRefreshAll();
   const { busy, run } = useAction();
-  const positions = useTable("position", { orderBy: ["amp_name asc"] });
+  const { entity } = useEntity();
+  const allPositions = useTable("position", { orderBy: ["amp_name asc"] });
+  const positions = { ...allPositions, data: allPositions.data?.filter((p) => inEntity(p, entity)) };
   const [id, setId] = useState("");
   const pos = positions.data?.find((p) => p.amp_positionid === id);
   const [desc, setDesc] = useState("");
@@ -87,7 +91,9 @@ function PositionRules() {
 
 // ---- Workflow Rules -------------------------------------------------------------
 function WorkflowRules() {
-  const stages = useTable("stagedefinition", { orderBy: ["amp_sequence asc"] });
+  const { entity } = useEntity();
+  const all = useTable("stagedefinition", { orderBy: ["amp_sequence asc"] });
+  const stages = { ...all, data: all.data?.filter((d) => entityOf(d) === entity) };
   if (stages.isLoading) return <Loading />;
   return (
     <Section title="Workflow rules (read-only)">
@@ -97,7 +103,9 @@ function WorkflowRules() {
         { key: "amp_shortname", label: "Short name" },
         { key: "o", label: "Owners", render: (r) => r.amp_ownerpositions ?? "" },
         { key: "r", label: "Completion requirement", render: (r) => r.amp_requirement ?? "" },
-        { key: "n", label: "Next stage", render: (r) => lname(r, "nextstageid") || "Completed" },
+        ...(entity === "Conference"
+          ? [{ key: "p", label: "Requires", render: (r: Rec) => r.amp_prerequisites || "—" }, { key: "g", label: "Flags", render: (r: Rec) => [r.amp_isoptional && "Optional", r.amp_isongoing && "Ongoing"].filter(Boolean).join(", ") }]
+          : [{ key: "n", label: "Next stage", render: (r: Rec) => lname(r, "nextstageid") || "Completed" }]),
       ]} />
     </Section>
   );
@@ -162,7 +170,11 @@ function EmployeeRegistry() {
   const { busy, run } = useAction();
   const profiles = useTable("employeeprofile", { orderBy: ["amp_name asc"] });
   const eps = useTable("employeeposition");
-  const positions = useTable("position", { filter: "statecode eq 0", orderBy: ["amp_name asc"] });
+  const { entity } = useEntity();
+  const session = useSession();
+  const allPositions = useTable("position", { filter: "statecode eq 0", orderBy: ["amp_name asc"] });
+  // The Academy Manager can hand out any Position (so the first Conference Manager can be appointed); otherwise the selected entity's.
+  const positions = { ...allPositions, data: allPositions.data?.filter((p) => (session.isManager && entity === "Academy") || inEntity(p, entity)) };
   const [sel, setSel] = useState<Rec | null>(null);
   const [addPos, setAddPos] = useState("");
 
@@ -206,7 +218,7 @@ function EmployeeRegistry() {
   if (profiles.isLoading || eps.isLoading) return <Loading />;
   return (
     <Section title="Employee registry">
-      <DataTable rows={profiles.data ?? []} rowKey={(r) => r.amp_employeeprofileid} onRowClick={setSel} empty="No employees registered yet." columns={[
+      <DataTable rows={profiles.data ?? []} rowKey={(r) => r.amp_employeeprofileid} onRowClick={setSel} empty="No employees have signed in yet." columns={[
         { key: "amp_name", label: "Employee" },
         { key: "amp_employeenumber", label: "Employee ID" },
         { key: "d", label: "Department", render: (r) => choiceLabel("department", r.amp_department) },
@@ -261,7 +273,7 @@ function SystemInfo() {
     ["Environment", "DT New (9ce6fb09-5b63-e9f4-9185-b707b4b3425e)"],
     ["Dataverse URL", "https://org319b4ea9.crm4.dynamics.com/"],
     ["Solution", "AMP-Module (AMPModule), publisher prefix amp"],
-    ["Data model", "29 custom tables, 38 global choices, standard User / Account / Contact"],
+    ["Data model", "47 custom tables (29 Academy + 18 shared Conference tables), standard User / Account / Contact; amp_entity separates Academy and Conference"],
     ["Application", "Power Apps code app (React + Fluent UI) using the Power Apps SDK"],
     ["Working week", "Sunday – Thursday"],
   ];
@@ -294,13 +306,14 @@ function SystemInfo() {
 
 export function AdminPage() {
   const s = useStyles();
+  const { entity } = useEntity();
   const [tab, setTab] = useState("positions");
   const body = useMemo(() => ({
     positions: <PositionRules />, workflow: <WorkflowRules />, master: <MasterData />, employees: <EmployeeRegistry />, system: <SystemInfo />,
-  } as Record<string, React.ReactNode>)[tab], [tab]);
+  } as Record<string, React.ReactNode>)[tab], [tab, entity]);
   return (
     <div className={s.page}>
-      <PageHeader title="Administration" subtitle="Academy Manager only" />
+      <PageHeader title="Administration" subtitle={entity === "Conference" ? "Conference Manager — conference and shared Positions" : "Academy Manager only"} />
       <TabList selectedValue={tab} onTabSelect={(_, d) => setTab(d.value as string)}>
         <Tab value="positions">Position Rules</Tab>
         <Tab value="workflow">Workflow Rules</Tab>

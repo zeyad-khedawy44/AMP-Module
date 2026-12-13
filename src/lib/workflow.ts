@@ -96,7 +96,7 @@ export const stageDone = (b: Bundle, seq: number) => ["Completed", "N/A"].includ
 export const activeSeq = (b: Bundle) => b.stages.find((s) => choiceLabel("stagestatus", s.amp_stagestatus) === "Active")?.seq ?? (b.stages.every((s) => ["Completed", "N/A"].includes(choiceLabel("stagestatus", s.amp_stagestatus))) ? 9 : 1);
 
 // ---- Assignments & notifications -----------------------------------------
-export interface AssignmentSpec { stage: number; position: string; action: string; key: string; dueDays?: number; activityId?: string }
+export interface AssignmentSpec { stage: number; position: string; action: string; key: string; dueDays?: number; activityId?: string; entity?: "Academy" | "Conference" }
 
 export async function createAssignment(ref: Ref, programId: string, a: AssignmentSpec) {
   const pos = positionByName(ref, a.position);
@@ -111,6 +111,7 @@ export async function createAssignment(ref: Ref, programId: string, a: Assignmen
     amp_duedate: addWorkingDays(a.dueDays ?? 5),
     amp_assignmentstatus: C("assignmentstatus", "Open"),
     amp_sourcetable: a.key,
+    amp_entity: C("entity", a.entity ?? "Academy"),
   });
   // Notify everyone who holds the Position
   const holders = await list("employeeposition", { filter: `_amp_positionid_value eq ${pos.amp_positionid} and amp_isactive eq true and statecode eq 0` });
@@ -181,6 +182,7 @@ export async function createProgram(s: Session, ref: Ref, data: Rec): Promise<st
   if (errs.length) fail(errs[0]);
   const program = await create("program", {
     ...data,
+    amp_entity: C("entity", "Academy"),
     amp_programstatus: C("programstatus", "Planned"),
     amp_overallprogress: 0,
     ...bind("programownerid", "systemuser", s.userId),

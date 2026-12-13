@@ -5,6 +5,8 @@ import { DataTable } from "../components/DataTable";
 import { Empty, Loading, PageHeader, Section, Stat, StatusBadge, fmtDate, useStyles } from "../components/ui";
 import { useTable } from "../lib/dv";
 import { choiceLabel, lname, type Rec } from "../lib/model";
+import { usePrograms } from "../lib/hooks";
+import { useEntity } from "../lib/entity";
 
 const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const localDay = (iso?: string) => (iso ? dayKey(new Date(iso)) : "");
@@ -28,7 +30,11 @@ function SessionLine({ r }: { r: Rec }) {
 
 export function SchedulePage() {
   const s = useStyles();
-  const sessions = useTable("deliverysession", { filter: "statecode eq 0", orderBy: ["amp_start asc"] });
+  const { entity } = useEntity();
+  const programs = usePrograms(entity);
+  const sessionsAll = useTable("deliverysession", { filter: "statecode eq 0", orderBy: ["amp_start asc"] });
+  const progIds = new Set((programs.data ?? []).map((p) => p.amp_programid));
+  const sessions = { ...sessionsAll, data: (sessionsAll.data ?? []).filter((r) => progIds.has(r._amp_programid_value)) };
   const [view, setView] = useState<"calendar" | "agenda">("calendar");
   const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const all = sessions.data ?? [];

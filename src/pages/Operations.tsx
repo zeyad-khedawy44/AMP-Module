@@ -7,11 +7,12 @@ import { programLabel, useBundle, useRefData } from "../lib/hooks";
 import { choiceLabel } from "../lib/model";
 import { stageStatus } from "../lib/workflow";
 import { LanePanel } from "./StagePanels";
+import { usePrograms } from "../lib/hooks";
 
 export function OperationsPage() {
   const st = useStyles();
   const nav = useNavigate();
-  const { data: programs = [], isLoading } = useTable("program", { orderBy: ["createdon desc"] });
+  const { data: programs = [], isLoading } = usePrograms("Academy", { orderBy: ["createdon desc"] });
   const [pid, setPid] = useState<string>();
   useEffect(() => { if (!pid && programs.length) setPid(programs[0].amp_programid); }, [programs, pid]);
   const { ref } = useRefData();

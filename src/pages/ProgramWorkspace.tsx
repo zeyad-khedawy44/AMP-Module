@@ -1,12 +1,12 @@
 import { Button, Tab, TabList, Text, tokens } from "@fluentui/react-components";
 import { ArrowLeft24Regular } from "@fluentui/react-icons";
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { DataTable } from "../components/DataTable";
 import { EntityDialog } from "../components/EntityForm";
 import { ErrorNote, Loading, PageHeader, Section, Stat, StatusBadge, fmtDate, fmtDateTime, fmtMoney, useAction, useStyles } from "../components/ui";
 import { useBundle, useRefData, useRefreshAll } from "../lib/hooks";
-import { bind, C, choiceLabel, lid, lname, ownerName, v, type Rec } from "../lib/model";
+import { bind, C, choiceLabel, entityOf, lid, lname, ownerName, v, type Rec } from "../lib/model";
 import { useSession } from "../lib/session";
 import { activeSeq, completeAssignment, isOverdue, stageChecks, stageProgress, stageStatus, today, type Bundle } from "../lib/workflow";
 import { StagePanel } from "./StagePanels";
@@ -233,6 +233,7 @@ export function ProgramWorkspacePage() {
   if (isLoading || !ref) return <Loading />;
   if (error) return <div className={st.page}><ErrorNote error={error} /></div>;
   if (!b?.program) return <div className={st.page}><Text>Program not found.</Text></div>;
+  if (entityOf(b.program) === "Conference") return <Navigate to={`/conferences/${b.program.amp_programid}`} replace />;
   const p = b.program;
   const readiness = Math.round(b.stages.reduce((s, x) => s + stageProgress(b, x.seq), 0) / Math.max(1, b.stages.length));
 

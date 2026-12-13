@@ -26,6 +26,22 @@
           "x-ms-read-only": true,
           "maxLength": 200
         },
+        "amp_budgetlineid": {
+          "type": "string",
+          "title": "Budget Line",
+          "x-ms-dataverse-attribute": "amp_budgetlineid",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "amp_budgetlineid"
+        },
+        "amp_budgetlineidname": {
+          "type": "string",
+          "title": "amp_budgetlineidname",
+          "x-ms-dataverse-attribute": "amp_budgetlineidname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_budgetlineidName",
+          "x-ms-read-only": true,
+          "maxLength": 300
+        },
         "amp_documentid": {
           "type": "string",
           "title": "Academy Document",
@@ -60,7 +76,20 @@
             "Payment Evidence",
             "Performance Report",
             "Recruitment Evidence",
-            "Other"
+            "Other",
+            "Partner contract",
+            "Sponsor contract",
+            "Vendor contract",
+            "Quotation",
+            "Invoice",
+            "Purchase order",
+            "Payment receipt",
+            "Accreditation certificate",
+            "Licence",
+            "Badge template",
+            "Certificate template",
+            "Floor plan",
+            "Closing report"
           ],
           "x-ms-enum-values": [
             749320000,
@@ -79,9 +108,35 @@
             749320013,
             749320014,
             749320015,
-            749320016
+            749320016,
+            749320017,
+            749320018,
+            749320019,
+            749320020,
+            749320021,
+            749320022,
+            749320023,
+            749320024,
+            749320025,
+            749320026,
+            749320027,
+            749320028,
+            749320029
           ],
           "Color": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
             null,
             null,
             null,
@@ -131,6 +186,54 @@
           "x-ms-schema-name": "amp_notes",
           "maxLength": 4000
         },
+        "amp_partnerid": {
+          "type": "string",
+          "title": "Partner",
+          "x-ms-dataverse-attribute": "amp_partnerid",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "amp_partnerid"
+        },
+        "amp_partneridname": {
+          "type": "string",
+          "title": "amp_partneridname",
+          "x-ms-dataverse-attribute": "amp_partneridname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_partneridName",
+          "x-ms-read-only": true,
+          "maxLength": 200
+        },
+        "amp_paymentid": {
+          "type": "string",
+          "title": "Payment",
+          "x-ms-dataverse-attribute": "amp_paymentid",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "amp_paymentid"
+        },
+        "amp_paymentidname": {
+          "type": "string",
+          "title": "amp_paymentidname",
+          "x-ms-dataverse-attribute": "amp_paymentidname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_paymentidName",
+          "x-ms-read-only": true,
+          "maxLength": 300
+        },
+        "amp_permitid": {
+          "type": "string",
+          "title": "Permit",
+          "x-ms-dataverse-attribute": "amp_permitid",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "amp_permitid"
+        },
+        "amp_permitidname": {
+          "type": "string",
+          "title": "amp_permitidname",
+          "x-ms-dataverse-attribute": "amp_permitidname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_permitidName",
+          "x-ms-read-only": true,
+          "maxLength": 200
+        },
         "amp_programid": {
           "type": "string",
           "title": "Program",
@@ -147,6 +250,22 @@
           "x-ms-schema-name": "amp_programidName",
           "x-ms-read-only": true,
           "maxLength": 200
+        },
+        "amp_sponsorshipid": {
+          "type": "string",
+          "title": "Sponsorship",
+          "x-ms-dataverse-attribute": "amp_sponsorshipid",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "amp_sponsorshipid"
+        },
+        "amp_sponsorshipidname": {
+          "type": "string",
+          "title": "amp_sponsorshipidname",
+          "x-ms-dataverse-attribute": "amp_sponsorshipidname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_sponsorshipidName",
+          "x-ms-read-only": true,
+          "maxLength": 300
         },
         "amp_stagedefinitionid": {
           "type": "string",
@@ -173,6 +292,47 @@
           "x-ms-schema-name": "amp_url",
           "required": true,
           "maxLength": 1000
+        },
+        "amp_vendorid": {
+          "type": "string",
+          "title": "Vendor",
+          "x-ms-dataverse-attribute": "amp_vendorid",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "amp_vendorid"
+        },
+        "amp_vendoridname": {
+          "type": "string",
+          "title": "amp_vendoridname",
+          "x-ms-dataverse-attribute": "amp_vendoridname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_vendoridName",
+          "x-ms-read-only": true,
+          "maxLength": 160
+        },
+        "amp_vendoridyominame": {
+          "type": "string",
+          "title": "amp_vendoridyominame",
+          "x-ms-dataverse-attribute": "amp_vendoridyominame",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_vendoridYomiName",
+          "x-ms-read-only": true,
+          "maxLength": 160
+        },
+        "amp_workshopid": {
+          "type": "string",
+          "title": "Workshop",
+          "x-ms-dataverse-attribute": "amp_workshopid",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "amp_workshopid"
+        },
+        "amp_workshopidname": {
+          "type": "string",
+          "title": "amp_workshopidname",
+          "x-ms-dataverse-attribute": "amp_workshopidname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_workshopidName",
+          "x-ms-read-only": true,
+          "maxLength": 300
         },
         "createdby": {
           "type": "string",

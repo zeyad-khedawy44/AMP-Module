@@ -22,6 +22,12 @@ export const Amp_tasksamp_deliverabletype = {
   749320006: 'RecordedVideo'
 } as const;
 export type Amp_tasksamp_deliverabletype = keyof typeof Amp_tasksamp_deliverabletype;
+export const Amp_tasksamp_entity = {
+  749320000: 'Academy',
+  749320001: 'Conference',
+  749320002: 'Shared'
+} as const;
+export type Amp_tasksamp_entity = keyof typeof Amp_tasksamp_entity;
 export const Amp_tasksamp_priority = {
   749320000: 'High',
   749320001: 'Medium',
@@ -77,6 +83,7 @@ export interface Amp_tasksBase {
   amp_completedon?: string;
   amp_deliverabletype?: Amp_tasksamp_deliverabletype;
   amp_duedate: string;
+  amp_entity: Amp_tasksamp_entity;
   amp_estimatedhours?: number;
   amp_isoverdue?: boolean;
   amp_link?: string;
@@ -108,6 +115,7 @@ export interface Amp_tasks extends Amp_tasksBase {
   amp_blockedname?: string;
   amp_categoryname?: string;
   amp_deliverabletypename?: string;
+  amp_entityname?: string;
   amp_isoverduename?: string;
   amp_positionidname?: string;
   amp_priorityname?: string;

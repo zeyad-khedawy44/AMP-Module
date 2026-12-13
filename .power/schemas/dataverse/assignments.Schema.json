@@ -138,6 +138,41 @@
           "x-ms-schema-name": "amp_duedate",
           "required": true
         },
+        "amp_entity": {
+          "type": "string",
+          "title": "Entity",
+          "x-ms-dataverse-attribute": "amp_entity",
+          "x-ms-dataverse-type": "PicklistType",
+          "x-ms-schema-name": "amp_entity",
+          "required": true,
+          "enum": [
+            "Academy",
+            "Conference",
+            "Shared"
+          ],
+          "x-ms-enum-values": [
+            749320000,
+            749320001,
+            749320002
+          ],
+          "Color": [
+            null,
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "7a6494bd-f1f6-f111-a2d0-00224882d001",
+          "x-ms-isGlobal": true,
+          "x-ms-optionsetdisplayname": "Entity",
+          "x-ms-optionSetType": "Picklist"
+        },
+        "amp_entityname": {
+          "type": "string",
+          "title": "amp_entityname",
+          "x-ms-dataverse-attribute": "amp_entityname",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "amp_entityName",
+          "x-ms-read-only": true
+        },
         "amp_name": {
           "type": "string",
           "title": "Action",
@@ -512,6 +547,7 @@
       "required": [
         "amp_assignmentid",
         "amp_duedate",
+        "amp_entity",
         "amp_name",
         "amp_ownerpositionid",
         "amp_programid",

@@ -1,6 +1,6 @@
-# Andalusia Academy WMS (AMP-Module)
+# Andalusia Academy & Conference WMS (AMP-Module)
 
-Power Apps **code app** (React + TypeScript + Vite + Fluent UI v9) for the Andalusia Academy Work Management System. It runs programs through the 8-stage lifecycle and manages tasks, visits, instructors, documents, finance and reports. Data lives in Dataverse (environment **DT New**, solution **AMP-Module**, prefix `amp_`).
+Power Apps **code app** (React + TypeScript + Vite + Fluent UI v9) for the Andalusia Academy and Conference Work Management System. One app and one data model serve two entities: **Academy** programs run through the 8-stage sequential lifecycle; **Conferences** run through 13 stages that open by prerequisites (see `CLAUDE.md`). Tasks, documents, schedule, history, instructors/speakers and administration are shared and filtered by the entity chosen in the top bar. Data lives in Dataverse (environment **DT New**, solution **AMP-Module**, prefix `amp_`).
 
 ## Run, build, deploy
 
@@ -16,9 +16,18 @@ pac code push          # publish to the DT New environment (uses power.config.js
 ## First launch
 
 1. **Setup**: if the Position table is empty, the app offers *Load default configuration*. This creates the 8 stage definitions, the 20 Positions (modules + core actions) and the standard master data.
-2. **Registration**: each user registers once (employee ID, department, primary Position). While nobody holds the Academy Manager Position, the first person to register may choose it. After that, only the Academy Manager assigns Positions (Administration → Employee Registry).
+2. **Sign-in**: there is no registration screen. Users sign in with their Microsoft account through Power Apps. On first sign-in the app creates the employee profile from the Dataverse user record (name, employee ID or sign-in name, job title, phone). While nobody holds the Academy Manager Position, the first person to sign in receives it. Everyone else starts with no Position: they see the general areas, and the Academy Managers get a notification to assign a Position in Administration → Employee Registry. Department and other details can be completed in Profile.
 
 Users need a Dataverse security role that grants access to the `amp_` tables. No custom roles exist yet.
+
+## Conference extension
+
+- **Schema**: `src/lib/schemaDef.ts` is the source of truth. `cd tools/dataverse && npm install && node build.mjs` creates whatever is missing in DT New (choices, 18 shared tables, columns, lookups, the stage prerequisite N:N, alternate keys, environment variables) inside the AMPModule solution. It never publishes customizations.
+- **Configuration**: `node seed-conference.mjs` back-fills `amp_entity`, loads the 13 Conference stage definitions with prerequisites, the placeholder Conference Positions and the Conference master data. Run it together with the app push (the previous app version would add Conference stages to new Academy programs). `--dry-run` reports only.
+- **Who sees Conference**: anyone holding a Conference or Shared Position. The Academy Manager appoints the first Conference Manager in Administration → Employee Registry.
+- **Screens** (`src/pages/conference/`): Board (partners, activities, create conference from a Yes), Conferences + workspace (13-step rail, stage panels), Registration & attendance (price list, registrations, CSV upload, QR, badges, survey, certificates), Scanner (camera or handheld, offline pack and queue, central uniqueness on sync), Budget & costs (lines, quotations, payments, partner share, net result, closing report), Conference reports.
+- **Engine**: `src/lib/conference/engine.ts` (stage gates, completion rules, activity outcomes, currency inheritance, totals, scans). Printable badges, certificates and the closing report: `src/lib/conference/print.ts`.
+- **Placeholders** are marked `TODO(BIZ)` (business values) and `TODO(DEV)` (integrations: Marketing CRM, Meta, Venture Studio, email flows).
 
 ## Structure
 
@@ -40,3 +49,4 @@ Users need a Dataverse security role that grants access to the `amp_` tables. No
 - Calculated and roll-up values (margin, open follow-ups, interaction count, open incidents/actions, overdue) are computed by the app, not by Dataverse formulas.
 - Documents are link records. SharePoint document management is not connected.
 - Approvals are recorded in the app. They are not routed through Power Automate.
+- Conference: server-side plug-ins (CLAUDE.md §8), Power Automate emails (QR confirmation, survey, certificate), business units, and the Marketing CRM / Venture Studio / Meta integrations are not built yet; the app enforces the rules and the integrations are stubs. Totals are stored by the app (Recalculate totals).

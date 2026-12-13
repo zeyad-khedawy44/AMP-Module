@@ -140,6 +140,90 @@
         "contacts": {
           "entitySetName": "contacts",
           "logicalName": "contact"
+        },
+        "partners": {
+          "entitySetName": "amp_partners",
+          "logicalName": "amp_partner"
+        },
+        "workshops": {
+          "entitySetName": "amp_workshops",
+          "logicalName": "amp_workshop"
+        },
+        "eventdays": {
+          "entitySetName": "amp_eventdaies",
+          "logicalName": "amp_eventday"
+        },
+        "permits": {
+          "entitySetName": "amp_permits",
+          "logicalName": "amp_permit"
+        },
+        "sponsorships": {
+          "entitySetName": "amp_sponsorships",
+          "logicalName": "amp_sponsorship"
+        },
+        "sponsorpackages": {
+          "entitySetName": "amp_sponsorpackages",
+          "logicalName": "amp_sponsorpackage"
+        },
+        "venueoptions": {
+          "entitySetName": "amp_venueoptions",
+          "logicalName": "amp_venueoption"
+        },
+        "pricelists": {
+          "entitySetName": "amp_pricelists",
+          "logicalName": "amp_pricelist"
+        },
+        "registrations": {
+          "entitySetName": "amp_registrations",
+          "logicalName": "amp_registration"
+        },
+        "registrationitems": {
+          "entitySetName": "amp_registrationitems",
+          "logicalName": "amp_registrationitem"
+        },
+        "attendancescans": {
+          "entitySetName": "amp_attendancescans",
+          "logicalName": "amp_attendancescan"
+        },
+        "surveyresponses": {
+          "entitySetName": "amp_surveyresponses",
+          "logicalName": "amp_surveyresponse"
+        },
+        "budgetlines": {
+          "entitySetName": "amp_budgetlines",
+          "logicalName": "amp_budgetline"
+        },
+        "quotations": {
+          "entitySetName": "amp_quotations",
+          "logicalName": "amp_quotation"
+        },
+        "payments": {
+          "entitySetName": "amp_payments",
+          "logicalName": "amp_payment"
+        },
+        "guests": {
+          "entitySetName": "amp_guests",
+          "logicalName": "amp_guest"
+        },
+        "marketingplans": {
+          "entitySetName": "amp_marketingplans",
+          "logicalName": "amp_marketingplan"
+        },
+        "marketingdailyactuals": {
+          "entitySetName": "amp_marketingdailies",
+          "logicalName": "amp_marketingdaily"
+        },
+        "currencies": {
+          "entitySetName": "transactioncurrencies",
+          "logicalName": "transactioncurrency"
+        },
+        "environmentvariabledefinitions": {
+          "entitySetName": "environmentvariabledefinitions",
+          "logicalName": "environmentvariabledefinition"
+        },
+        "environmentvariablevalues": {
+          "entitySetName": "environmentvariablevalues",
+          "logicalName": "environmentvariablevalue"
         }
       },
       "environmentVariableName": ""

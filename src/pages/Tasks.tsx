@@ -12,6 +12,8 @@ import { useRefreshAll } from "../lib/hooks";
 import { C, choiceLabel, choiceOptions, lname, type Field as MField, type Rec } from "../lib/model";
 import { useSession } from "../lib/session";
 import { completeAssignment, isOverdue, nowIso, today } from "../lib/workflow";
+import { ofEntity, useEntity, useIsManager } from "../lib/entity";
+import { inEntity } from "../lib/model";
 
 const FV = "@OData.Community.Display.V1.FormattedValue";
 const ownerOf = (r: Rec) => r[`_ownerid_value${FV}`] ?? "";
@@ -42,6 +44,8 @@ const TASK_FIELDS = ["name", "programid", "project", "category", "priority", "ta
 
 function TaskDialog({ open, task, onClose }: { open: boolean; task?: Rec; onClose: () => void }) {
   const s = useSession();
+  const { entity } = useEntity();
+  const isMgr = useIsManager();
   const refresh = useRefreshAll();
   const [assignee, setAssignee] = useState<{ id: string; name: string } | null>(null);
   const [err, setErr] = useState<string>();
@@ -53,7 +57,7 @@ function TaskDialog({ open, task, onClose }: { open: boolean; task?: Rec; onClos
           <DialogContent>
             {open && (
               <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                {s.isManager ? (
+                {isMgr ? (
                   <Field label="Assign to" hint={task ? `Currently: ${ownerOf(task)}` : "Leave empty to keep the task yourself"}>
                     <FieldInput f={ASSIGN_FIELD} value={assignee} onChange={setAssignee} />
                   </Field>
@@ -69,16 +73,17 @@ function TaskDialog({ open, task, onClose }: { open: boolean; task?: Rec; onClos
                   only={TASK_FIELDS}
                   required={["startdate", "duedate"]}
                   labels={{ programid: "Program (optional)" }}
+                  lookupFilters={{ programid: (r) => inEntity(r, entity) }}
                   extraValidate={(v) => {
                     if (!v.startdate || !v.duedate) return "Start and due dates are required";
                     if (v.duedate < v.startdate) return "Due date cannot be before start date";
-                    if (assignee && !s.isManager) return "Assigning tasks to other team members is restricted to the Academy Manager";
+                    if (assignee && !isMgr) return "Assigning tasks to other team members is restricted to the Academy Manager";
                     return undefined;
                   }}
                   transform={(p, v) => {
                     const out: Rec = { ...p };
-                    if (!task) out.amp_tasktype = C("tasktype", "Personal");
-                    if (assignee && s.isManager) out["ownerid@odata.bind"] = `/systemusers(${assignee.id})`;
+                    if (!task) { out.amp_tasktype = C("tasktype", "Personal"); out.amp_entity = C("entity", entity); }
+                    if (assignee && isMgr) out["ownerid@odata.bind"] = `/systemusers(${assignee.id})`;
                     if (choiceLabel("taskstatus", v.taskstatus) === "Completed" && (!task || tStatus(task) !== "Completed")) { out.amp_completedon = nowIso(); out.amp_progress = 100; }
                     return out;
                   }}
@@ -126,6 +131,8 @@ function Bars({ data }: { data: [string, number][] }) {
 export function TasksPage() {
   const st = useStyles();
   const s = useSession();
+  const { entity } = useEntity();
+  const isMgr = useIsManager();
   const nav = useNavigate();
   const [params, setParams] = useSearchParams();
   const refresh = useRefreshAll();
@@ -136,11 +143,11 @@ export function TasksPage() {
   const [del, setDel] = useState<Rec | undefined>();
   const [f, setF] = useState({ member: "", project: "", status: "", priority: "", due: params.get("due") === "today" ? "Today" : "" });
 
-  const tasks = useTable("task", s.isManager ? {} : { filter: `_ownerid_value eq ${s.userId}` });
+  const tasks = useTable("task", isMgr ? {} : { filter: `_ownerid_value eq ${s.userId}` });
   const assignments = useTable("assignment", { filter: `amp_assignmentstatus eq ${C("assignmentstatus", "Open")}` });
 
-  const allTasks = tasks.data ?? [];
-  const openAssign = assignments.data ?? [];
+  const allTasks = ofEntity(tasks.data, entity);
+  const openAssign = ofEntity(assignments.data, entity);
   const myTasks = allTasks.filter((t) => t._ownerid_value === s.userId);
   const myAssign = openAssign.filter((a) => s.positionNames.includes(posOf(a)));
 
@@ -152,7 +159,7 @@ export function TasksPage() {
     !f.project && !f.priority && dueMatch(a.amp_duedate, f.due, aOverdue(a));
 
   const scopeTasks = tab === "mywork" ? myTasks : allTasks;
-  const scopeAssign = tab === "mywork" ? myAssign : (s.isManager ? openAssign : myAssign);
+  const scopeAssign = tab === "mywork" ? myAssign : (isMgr ? openAssign : myAssign);
   const shownTasks = scopeTasks.filter(taskPass);
   const shownAssign = scopeAssign.filter(assignPass);
 

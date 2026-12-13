@@ -4,7 +4,9 @@ import { useQuery } from "@tanstack/react-query";
 import { createContext, useContext, type ReactNode } from "react";
 import { CAN_CREATE_PROGRAM, OPERATIONS_GROUP, POS } from "./config";
 import { list, q } from "./dv";
-import { choiceLabel, lid, v, type Rec } from "./model";
+import { CPOS } from "./conference/config";
+import { choiceLabel, entityOf, lid, v, type Entity, type Rec } from "./model";
+import { provisionEmployee } from "./setup";
 
 export interface Session {
   userId: string;
@@ -23,13 +25,17 @@ export interface Session {
   theme: string;
   defaultView?: string;
   has: (...names: string[]) => boolean; // holds any of these Positions (manager always true)
+  /** Entities the user's Positions belong to (CLAUDE.md §3.1). Shared Positions give both. */
+  entities: Entity[];
+  isConfManager: boolean;
+  /** Conference: holds any of these Positions (Conference Manager always true). Academy Manager has no implicit conference rights. */
+  confHas: (...names: string[]) => boolean;
 }
 
 export type SessionState =
   | { status: "loading" }
   | { status: "error"; error: string }
   | { status: "setup"; userId: string; fullName: string; upn: string } // no configuration yet
-  | { status: "register"; userId: string; fullName: string; upn: string; hasManager: boolean }
   | { status: "ready"; session: Session };
 
 async function resolveUser() {
@@ -43,7 +49,7 @@ async function resolveUser() {
   return { userId, fullName: ctx.user.fullName || "", upn: ctx.user.userPrincipalName || "" };
 }
 
-export async function loadSession(): Promise<SessionState> {
+export async function loadSession(provisioned = false): Promise<SessionState> {
   const u = await resolveUser();
   const positions = await list("position", { filter: "statecode eq 0" });
   if (positions.length === 0) return { status: "setup", ...u };
@@ -52,14 +58,13 @@ export async function loadSession(): Promise<SessionState> {
     list("employeeprofile", { filter: `_amp_userid_value eq ${u.userId}` }),
     list("employeeposition", { filter: `_amp_userid_value eq ${u.userId} and amp_isactive eq true and statecode eq 0` }),
   ]);
-  const profile = profiles[0];
-  if (!profile) {
-    const managerPos = positions.find((p) => v(p, "name") === POS.AM);
-    const managers = managerPos
-      ? await list("employeeposition", { filter: `_amp_positionid_value eq ${managerPos.amp_positionid} and amp_isactive eq true and statecode eq 0`, top: 1 })
-      : [];
-    return { status: "register", ...u, hasManager: managers.length > 0 };
+  // No registration step: the Microsoft sign-in is the identity, and the profile is created on first sign-in.
+  if (!profiles[0]) {
+    if (provisioned) throw new Error("Your employee profile was created but could not be read back. Check that your Dataverse security role can read the Academy tables.");
+    await provisionEmployee(u, positions);
+    return loadSession(true);
   }
+  const profile = profiles[0];
 
   const held = eps.map((ep) => positions.find((p) => p.amp_positionid === lid(ep, "positionid"))).filter(Boolean) as Rec[];
   const names = held.map((p) => v(p, "name") as string);
@@ -88,12 +93,25 @@ export async function loadSession(): Promise<SessionState> {
     theme: choiceLabel("theme", profile.amp_theme) || "Terracotta",
     defaultView: choiceLabel("module", profile.amp_defaultview) || undefined,
     has: (...ns: string[]) => isManager || ns.some((n) => names.includes(n)),
+    entities: entitiesOf(held),
+    isConfManager: names.includes(CPOS.CM),
+    confHas: (...ns: string[]) => names.includes(CPOS.CM) || ns.some((n) => names.includes(n)),
   };
   return { status: "ready", session };
 }
 
+function entitiesOf(held: Rec[]): Entity[] {
+  const set = new Set<Entity>();
+  for (const p of held) {
+    const e = entityOf(p);
+    if (e === "Shared") { set.add("Academy"); set.add("Conference"); } else set.add(e);
+  }
+  if (!set.size) set.add("Academy");
+  return (["Academy", "Conference"] as Entity[]).filter((e) => set.has(e));
+}
+
 export function useSessionQuery() {
-  return useQuery({ queryKey: ["session"], queryFn: loadSession, staleTime: Infinity, retry: 1 });
+  return useQuery({ queryKey: ["session"], queryFn: () => loadSession(), staleTime: Infinity, retry: 1 });
 }
 
 const Ctx = createContext<Session | null>(null);

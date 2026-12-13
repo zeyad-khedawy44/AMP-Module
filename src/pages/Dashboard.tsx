@@ -7,6 +7,8 @@ import { useTable } from "../lib/dv";
 import { programLabel } from "../lib/hooks";
 import { choiceLabel, lname, type Rec } from "../lib/model";
 import { isOverdue, today } from "../lib/workflow";
+import { usePrograms } from "../lib/hooks";
+import { ofEntity } from "../lib/entity";
 
 const FV = "@OData.Community.Display.V1.FormattedValue";
 const pct = (a: number, b: number) => (b > 0 ? (a / b) * 100 : 0);
@@ -14,14 +16,14 @@ const pct = (a: number, b: number) => (b > 0 ? (a / b) * 100 : 0);
 export function DashboardPage() {
   const s = useStyles();
   const nav = useNavigate();
-  const programs = useTable("program", { filter: "statecode eq 0" });
+  const programs = usePrograms("Academy", { filter: "statecode eq 0" });
   const tasks = useTable("task");
   const assignments = useTable("assignment");
   const finance = useTable("finance");
   const profiles = useTable("employeeprofile", { filter: "statecode eq 0" });
 
   if (programs.isLoading || tasks.isLoading || assignments.isLoading) return <Loading />;
-  const P = programs.data ?? [], T = tasks.data ?? [], A = assignments.data ?? [], F = finance.data ?? [], E = profiles.data ?? [];
+  const P = programs.data ?? [], T = ofEntity(tasks.data, "Academy"), A = ofEntity(assignments.data, "Academy"), F = finance.data ?? [], E = profiles.data ?? [];
   const td = today();
   const status = (p: Rec) => choiceLabel("programstatus", p.amp_programstatus);
   const openA = A.filter((a) => choiceLabel("assignmentstatus", a.amp_assignmentstatus) === "Open");

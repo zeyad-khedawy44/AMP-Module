@@ -10,6 +10,43 @@
       "x-ms-dataverse-primary-id": "amp_programinstructorid",
       "x-ms-dataverse-primary-name": "amp_name",
       "properties": {
+        "amp_confirmationstatus": {
+          "type": "string",
+          "title": "Confirmation Status",
+          "x-ms-dataverse-attribute": "amp_confirmationstatus",
+          "x-ms-dataverse-type": "PicklistType",
+          "x-ms-schema-name": "amp_confirmationstatus",
+          "enum": [
+            "Invited",
+            "In discussion",
+            "Confirmed",
+            "Declined"
+          ],
+          "x-ms-enum-values": [
+            749320000,
+            749320001,
+            749320002,
+            749320003
+          ],
+          "Color": [
+            null,
+            null,
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "bbd501c4-f1f6-f111-a2d0-00224882d001",
+          "x-ms-isGlobal": true,
+          "x-ms-optionsetdisplayname": "Confirmation Status",
+          "x-ms-optionSetType": "Picklist"
+        },
+        "amp_confirmationstatusname": {
+          "type": "string",
+          "title": "amp_confirmationstatusname",
+          "x-ms-dataverse-attribute": "amp_confirmationstatusname",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "amp_confirmationstatusName",
+          "x-ms-read-only": true
+        },
         "amp_evaluation": {
           "type": "string",
           "title": "Evaluation Notes",
@@ -17,6 +54,21 @@
           "x-ms-dataverse-type": "MemoType",
           "x-ms-schema-name": "amp_evaluation",
           "maxLength": 4000
+        },
+        "amp_fee": {
+          "type": "string",
+          "title": "Fee",
+          "x-ms-dataverse-attribute": "amp_fee",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "amp_fee"
+        },
+        "amp_fee_base": {
+          "type": "string",
+          "title": "Fee (Base)",
+          "x-ms-dataverse-attribute": "amp_fee_base",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "amp_fee_Base",
+          "x-ms-read-only": true
         },
         "amp_instructorid": {
           "type": "string",
@@ -44,6 +96,37 @@
           "x-ms-dataverse-primary-name": true,
           "maxLength": 200
         },
+        "amp_needstravel": {
+          "type": "string",
+          "title": "Needs Travel",
+          "x-ms-dataverse-attribute": "amp_needstravel",
+          "x-ms-dataverse-type": "BooleanType",
+          "x-ms-schema-name": "amp_needstravel",
+          "enum": [
+            "No",
+            "Yes"
+          ],
+          "x-ms-enum-values": [
+            0,
+            1
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "f037400d-f5f6-f111-a2d0-00224882d001",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "Needs Travel",
+          "x-ms-optionSetType": "Boolean"
+        },
+        "amp_needstravelname": {
+          "type": "string",
+          "title": "amp_needstravelname",
+          "x-ms-dataverse-attribute": "amp_needstravelname",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "amp_needstravelName",
+          "x-ms-read-only": true
+        },
         "amp_programid": {
           "type": "string",
           "title": "Program",
@@ -70,6 +153,49 @@
           "x-ms-dataverse-primary-id": true,
           "required": true,
           "x-ms-keyType": "primary"
+        },
+        "amp_role": {
+          "type": "string",
+          "title": "Role",
+          "x-ms-dataverse-attribute": "amp_role",
+          "x-ms-dataverse-type": "PicklistType",
+          "x-ms-schema-name": "amp_role",
+          "enum": [
+            "Instructor",
+            "Speaker",
+            "Chair",
+            "Moderator",
+            "Panelist",
+            "Board member"
+          ],
+          "x-ms-enum-values": [
+            749320000,
+            749320001,
+            749320002,
+            749320003,
+            749320004,
+            749320005
+          ],
+          "Color": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "b6d501c4-f1f6-f111-a2d0-00224882d001",
+          "x-ms-isGlobal": true,
+          "x-ms-optionsetdisplayname": "Faculty Role",
+          "x-ms-optionSetType": "Picklist"
+        },
+        "amp_rolename": {
+          "type": "string",
+          "title": "amp_rolename",
+          "x-ms-dataverse-attribute": "amp_rolename",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "amp_roleName",
+          "x-ms-read-only": true
         },
         "amp_selectionstatus": {
           "type": "string",
@@ -107,6 +233,22 @@
           "x-ms-dataverse-type": "VirtualType",
           "x-ms-schema-name": "amp_selectionstatusName",
           "x-ms-read-only": true
+        },
+        "amp_workshopid": {
+          "type": "string",
+          "title": "Workshop",
+          "x-ms-dataverse-attribute": "amp_workshopid",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "amp_workshopid"
+        },
+        "amp_workshopidname": {
+          "type": "string",
+          "title": "amp_workshopidname",
+          "x-ms-dataverse-attribute": "amp_workshopidname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_workshopidName",
+          "x-ms-read-only": true,
+          "maxLength": 300
         },
         "createdby": {
           "type": "string",
@@ -169,6 +311,14 @@
           "x-ms-read-only": true,
           "required": true,
           "maxLength": 100
+        },
+        "exchangerate": {
+          "type": "string",
+          "title": "Exchange Rate",
+          "x-ms-dataverse-attribute": "exchangerate",
+          "x-ms-dataverse-type": "DecimalType",
+          "x-ms-schema-name": "ExchangeRate",
+          "x-ms-read-only": true
         },
         "importsequencenumber": {
           "type": "string",
@@ -385,6 +535,22 @@
           "x-ms-dataverse-attribute": "timezoneruleversionnumber",
           "x-ms-dataverse-type": "IntegerType",
           "x-ms-schema-name": "TimeZoneRuleVersionNumber"
+        },
+        "transactioncurrencyid": {
+          "type": "string",
+          "title": "Currency",
+          "x-ms-dataverse-attribute": "transactioncurrencyid",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "TransactionCurrencyId"
+        },
+        "transactioncurrencyidname": {
+          "type": "string",
+          "title": "transactioncurrencyidname",
+          "x-ms-dataverse-attribute": "transactioncurrencyidname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "TransactionCurrencyIdName",
+          "x-ms-read-only": true,
+          "maxLength": 100
         },
         "utcconversiontimezonecode": {
           "type": "string",

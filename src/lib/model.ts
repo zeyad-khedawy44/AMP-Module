@@ -9,9 +9,13 @@ export type TableName =
   | "curriculum" | "instructor" | "instructorsetup" | "programinstructor" | "launchplan" | "commercial"
   | "operationalactivity" | "visit" | "readiness" | "delivery" | "deliverysession" | "incident" | "assessment"
   | "finance" | "graduateoutcome" | "improvementreview" | "improvementaction" | "closure" | "task"
-  | "assignment" | "document" | "notification" | "masterdata";
+  | "assignment" | "document" | "notification" | "masterdata"
+  // Conference extension (CLAUDE.md §7) — shared, entity-neutral tables
+  | "partner" | "workshop" | "eventday" | "permit" | "sponsorship" | "sponsorpackage" | "venueoption" | "pricelist"
+  | "registration" | "registrationitem" | "attendancescan" | "surveyresponse" | "budgetline" | "quotation" | "payment"
+  | "guest" | "marketingplan" | "marketingdaily";
 
-export type StdTable = "systemuser" | "account" | "contact";
+export type StdTable = "systemuser" | "account" | "contact" | "transactioncurrency" | "environmentvariabledefinition" | "environmentvariablevalue";
 export type AnyTable = TableName | StdTable;
 
 const ENTITY_SET_OVERRIDES: Record<string, string> = {
@@ -20,12 +24,15 @@ const ENTITY_SET_OVERRIDES: Record<string, string> = {
   amp_readiness: "amp_readinesses",
   amp_masterdata: "amp_masterdatas",
   amp_operationalactivity: "amp_operationalactivities",
+  amp_marketingdaily: "amp_marketingdailies",
+  transactioncurrency: "transactioncurrencies",
   systemuser: "systemusers",
   account: "accounts",
   contact: "contacts",
 };
 
-export const logical = (t: AnyTable) => (t === "systemuser" || t === "account" || t === "contact" ? t : `${P}_${t}`);
+const STD = new Set<string>(["systemuser", "account", "contact", "transactioncurrency", "environmentvariabledefinition", "environmentvariablevalue"]);
+export const logical = (t: AnyTable) => (STD.has(t) ? t : `${P}_${t}`);
 export const entitySet = (t: AnyTable) => {
   const l = logical(t);
   return ENTITY_SET_OVERRIDES[l] ?? `${l}s`;
@@ -72,8 +79,8 @@ export const choiceLabel = (set: string, value: number | null | undefined) =>
 /** Shorthand: C("programstatus", "Planned") -> 749320000 */
 export const C = choiceValue;
 
-// Master data categories used by lookup columns that point at amp_masterdata
-export const MASTER_CATEGORY: Record<string, string> = {
+// Master data categories used by lookup columns that point at amp_masterdata (one category, or several)
+export const MASTER_CATEGORY: Record<string, string | string[]> = {
   programtypeid: "Program Types",
   specialtyid: "Specialties",
   regionid: "Regions",
@@ -82,7 +89,35 @@ export const MASTER_CATEGORY: Record<string, string> = {
   paymentmethodid: "Payment Methods",
   b2cpaymentmethodid: "Payment Methods",
   attendeesubtypeid: "Attendee Subtypes",
+  // Conference extension
+  partnertypeid: "Partner Types",
+  sessiontypeid: "Session Types",
+  costcategoryid: "Cost Categories",
+  vendorcategoryid: "Cost Categories",
+  producttypeid: "Product Types",
+  categoryid: "Attendee Categories",
+  roomtypeid: "Room Types",
+  transporttypeid: "Transport Types",
+  issuingbodyid: ["Accrediting Bodies", "Licensing Bodies"],
 };
+export const masterCategoryMatches = (short: string, categoryValue: number | null | undefined) => {
+  const cat = MASTER_CATEGORY[short];
+  if (!cat) return true;
+  const label = choiceLabel("masterdatacategory", categoryValue);
+  return Array.isArray(cat) ? cat.includes(label) : cat === label;
+};
+
+// ---- Entity (Academy / Conference) — CLAUDE.md §5 ---------------------------
+export type Entity = "Academy" | "Conference";
+/** Entity of a record; rows created before the conference extension have no value and are Academy. */
+export const entityOf = (r: Rec | undefined): Entity | "Shared" => {
+  const l = choiceLabel("entity", r?.amp_entity);
+  return l === "Conference" ? "Conference" : l === "Shared" ? "Shared" : "Academy";
+};
+export const inEntity = (r: Rec | undefined, e: Entity) => { const x = entityOf(r); return x === e || x === "Shared"; };
+/** OData filter for rows of one entity (null counts as Academy). */
+export const entityFilter = (e: Entity) =>
+  e === "Conference" ? `amp_entity eq ${OPT_BASE + 1}` : `(amp_entity eq ${OPT_BASE} or amp_entity eq null)`;
 
 // ---- Record helpers ------------------------------------------------------
 export type Rec = Record<string, any>;

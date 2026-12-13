@@ -45,10 +45,12 @@ export interface Amp_instructorsBase {
   amp_level?: Amp_instructorsamp_level;
   amp_name: string;
   amp_notes?: string;
+  amp_organization?: string;
   amp_phone?: string;
   "amp_regionid@odata.bind"?: string;
   amp_source?: Amp_instructorsamp_source;
   "amp_specialtyid@odata.bind"?: string;
+  amp_title?: string;
   "amp_userid@odata.bind"?: string;
   amp_workschedule?: Amp_instructorsamp_workschedule;
   importsequencenumber?: number;

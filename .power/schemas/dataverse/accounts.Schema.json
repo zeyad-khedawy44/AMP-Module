@@ -725,6 +725,67 @@
           "x-ms-schema-name": "Aging90_Base",
           "x-ms-read-only": true
         },
+        "amp_powernotes": {
+          "type": "string",
+          "title": "Power Socket Notes",
+          "x-ms-dataverse-attribute": "amp_powernotes",
+          "x-ms-dataverse-type": "MemoType",
+          "x-ms-schema-name": "amp_powernotes",
+          "maxLength": 4000
+        },
+        "amp_relationshiptypes": {
+          "type": "string",
+          "title": "Relationship Types",
+          "x-ms-dataverse-attribute": "amp_relationshiptypes",
+          "x-ms-dataverse-type": "MultiSelectPicklistType",
+          "x-ms-schema-name": "amp_relationshiptypes",
+          "enum": [
+            "Partner organization",
+            "Sponsor",
+            "Vendor",
+            "Venue"
+          ],
+          "x-ms-enum-values": [
+            749320000,
+            749320001,
+            749320002,
+            749320003
+          ],
+          "Color": [
+            null,
+            null,
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "c5d501c4-f1f6-f111-a2d0-00224882d001",
+          "x-ms-isGlobal": true,
+          "x-ms-optionsetdisplayname": "Relationship Type",
+          "x-ms-optionSetType": "Picklist"
+        },
+        "amp_relationshiptypesname": {
+          "type": "string",
+          "title": "amp_relationshiptypesname",
+          "x-ms-dataverse-attribute": "amp_relationshiptypesname",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "amp_relationshiptypesName",
+          "x-ms-read-only": true
+        },
+        "amp_vendorcategoryid": {
+          "type": "string",
+          "title": "Vendor Category",
+          "x-ms-dataverse-attribute": "amp_vendorcategoryid",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "amp_vendorcategoryid"
+        },
+        "amp_vendorcategoryidname": {
+          "type": "string",
+          "title": "amp_vendorcategoryidname",
+          "x-ms-dataverse-attribute": "amp_vendorcategoryidname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_vendorcategoryidName",
+          "x-ms-read-only": true,
+          "maxLength": 200
+        },
         "businesstypecode": {
           "type": "string",
           "title": "Business Type",

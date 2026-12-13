@@ -27,7 +27,17 @@
             "Instructors",
             "Attendee Subtypes",
             "Payment Methods",
-            "Visit Types"
+            "Visit Types",
+            "Partner Types",
+            "Session Types",
+            "Cost Categories",
+            "Product Types",
+            "Attendee Categories",
+            "Room Types",
+            "Transport Types",
+            "Accrediting Bodies",
+            "Licensing Bodies",
+            "Sponsor Package Templates"
           ],
           "x-ms-enum-values": [
             749320000,
@@ -39,9 +49,29 @@
             749320006,
             749320007,
             749320008,
-            749320009
+            749320009,
+            749320010,
+            749320011,
+            749320012,
+            749320013,
+            749320014,
+            749320015,
+            749320016,
+            749320017,
+            749320018,
+            749320019
           ],
           "Color": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
             null,
             null,
             null,
@@ -64,6 +94,40 @@
           "x-ms-dataverse-attribute": "amp_categoryname",
           "x-ms-dataverse-type": "VirtualType",
           "x-ms-schema-name": "amp_categoryName",
+          "x-ms-read-only": true
+        },
+        "amp_entity": {
+          "type": "string",
+          "title": "Entity",
+          "x-ms-dataverse-attribute": "amp_entity",
+          "x-ms-dataverse-type": "PicklistType",
+          "x-ms-schema-name": "amp_entity",
+          "enum": [
+            "Academy",
+            "Conference",
+            "Shared"
+          ],
+          "x-ms-enum-values": [
+            749320000,
+            749320001,
+            749320002
+          ],
+          "Color": [
+            null,
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "7a6494bd-f1f6-f111-a2d0-00224882d001",
+          "x-ms-isGlobal": true,
+          "x-ms-optionsetdisplayname": "Entity",
+          "x-ms-optionSetType": "Picklist"
+        },
+        "amp_entityname": {
+          "type": "string",
+          "title": "amp_entityname",
+          "x-ms-dataverse-attribute": "amp_entityname",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "amp_entityName",
           "x-ms-read-only": true
         },
         "amp_masterdataid": {

@@ -8,6 +8,9 @@ import { Confirm, Loading, PageHeader, Section, Stat, fmtDate, useAction, useSty
 import { remove, useTable } from "../lib/dv";
 import { programLabel, useRefreshAll } from "../lib/hooks";
 import { choiceLabel, choiceOptions, lid, lname, v, type Rec } from "../lib/model";
+import { usePrograms } from "../lib/hooks";
+import { ofEntity, useEntity, useIsManager } from "../lib/entity";
+import { entityOf } from "../lib/model";
 
 // Only list operational activities of the program chosen in the form.
 const ACTIVITY_FILTER = { activityid: (r: Rec, vals: Record<string, any>) => !vals.programid || lid(r, "programid") === vals.programid.id };
@@ -18,8 +21,11 @@ export function DocumentsPage() {
   const { run } = useAction();
   const [params, setParams] = useSearchParams();
   const docs = useTable("document", { filter: "statecode eq 0", orderBy: ["createdon desc"] });
-  const programs = useTable("program", { filter: "statecode eq 0" });
-  const stages = useTable("stagedefinition", { filter: "statecode eq 0" });
+  const { entity } = useEntity();
+  const programs = usePrograms(entity, { filter: "statecode eq 0" });
+  const stagesAll = useTable("stagedefinition", { filter: "statecode eq 0" });
+  const stages = { ...stagesAll, data: (stagesAll.data ?? []).filter((d) => entityOf(d) === entity) };
+  const progIds = useMemo(() => new Set((programs.data ?? []).map((p) => p.amp_programid)), [programs.data]);
   const [programId, setProgramId] = useState("");
   const [stageId, setStageId] = useState("");
   const [type, setType] = useState<number | null>(null);
@@ -29,10 +35,11 @@ export function DocumentsPage() {
   const [del, setDel] = useState<Rec | null>(null);
 
   const rows = useMemo(() => (docs.data ?? [])
+    .filter((d) => progIds.has(lid(d, "programid")!))
     .filter((d) => !programId || lid(d, "programid") === programId)
     .filter((d) => !stageId || lid(d, "stagedefinitionid") === stageId)
     .filter((d) => type == null || d.amp_documenttype === type)
-    .filter((d) => !search || JSON.stringify([d.amp_name, d.amp_notes]).toLowerCase().includes(search.toLowerCase())), [docs.data, programId, stageId, type, search]);
+    .filter((d) => !search || JSON.stringify([d.amp_name, d.amp_notes]).toLowerCase().includes(search.toLowerCase())), [docs.data, programId, stageId, type, search, progIds]);
   const sortedStages = [...(stages.data ?? [])].sort((a, b) => v(a, "sequence") - v(b, "sequence"));
   const noPrograms = !programs.isLoading && (programs.data ?? []).length === 0;
   const closeAdd = () => { setAdding(false); if (params.get("new")) { params.delete("new"); setParams(params, { replace: true }); } };

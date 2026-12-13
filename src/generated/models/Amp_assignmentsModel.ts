@@ -9,6 +9,12 @@ export const Amp_assignmentsamp_assignmentstatus = {
   749320003: 'Cancelled'
 } as const;
 export type Amp_assignmentsamp_assignmentstatus = keyof typeof Amp_assignmentsamp_assignmentstatus;
+export const Amp_assignmentsamp_entity = {
+  749320000: 'Academy',
+  749320001: 'Conference',
+  749320002: 'Shared'
+} as const;
+export type Amp_assignmentsamp_entity = keyof typeof Amp_assignmentsamp_entity;
 export const Amp_assignmentsstatecode = {
   0: 'Active',
   1: 'Inactive'
@@ -28,6 +34,7 @@ export interface Amp_assignmentsBase {
   "amp_completedbyid@odata.bind"?: string;
   amp_completedon?: string;
   amp_duedate: string;
+  amp_entity: Amp_assignmentsamp_entity;
   amp_name: string;
   "amp_ownerpositionid@odata.bind": string;
   "amp_programid@odata.bind": string;
@@ -51,6 +58,7 @@ export interface Amp_assignments extends Amp_assignmentsBase {
   amp_assignmentstatusname?: string;
   amp_completedbyidname?: string;
   amp_completedbyidyominame?: string;
+  amp_entityname?: string;
   amp_ownerpositionidname?: string;
   amp_programidname?: string;
   amp_stagedefinitionidname?: string;
