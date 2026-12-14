@@ -205,14 +205,6 @@
           "entitySetName": "amp_guests",
           "logicalName": "amp_guest"
         },
-        "marketingplans": {
-          "entitySetName": "amp_marketingplans",
-          "logicalName": "amp_marketingplan"
-        },
-        "marketingdailyactuals": {
-          "entitySetName": "amp_marketingdailies",
-          "logicalName": "amp_marketingdaily"
-        },
         "currencies": {
           "entitySetName": "transactioncurrencies",
           "logicalName": "transactioncurrency"

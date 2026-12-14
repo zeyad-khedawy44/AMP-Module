@@ -194,20 +194,6 @@ export const dataSourcesInfo = {
     "dataSourceType": "Dataverse",
     "apis": {}
   },
-  "amp_marketingdailies": {
-    "tableId": "",
-    "version": "",
-    "primaryKey": "amp_marketingdailyid",
-    "dataSourceType": "Dataverse",
-    "apis": {}
-  },
-  "amp_marketingplans": {
-    "tableId": "",
-    "version": "",
-    "primaryKey": "amp_marketingplanid",
-    "dataSourceType": "Dataverse",
-    "apis": {}
-  },
   "amp_masterdatas": {
     "tableId": "",
     "version": "",

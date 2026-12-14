@@ -13,7 +13,7 @@ export type TableName =
   // Conference extension (CLAUDE.md §7) — shared, entity-neutral tables
   | "partner" | "workshop" | "eventday" | "permit" | "sponsorship" | "sponsorpackage" | "venueoption" | "pricelist"
   | "registration" | "registrationitem" | "attendancescan" | "surveyresponse" | "budgetline" | "quotation" | "payment"
-  | "guest" | "marketingplan" | "marketingdaily";
+  | "guest";
 
 export type StdTable = "systemuser" | "account" | "contact" | "transactioncurrency" | "environmentvariabledefinition" | "environmentvariablevalue";
 export type AnyTable = TableName | StdTable;
@@ -24,7 +24,6 @@ const ENTITY_SET_OVERRIDES: Record<string, string> = {
   amp_readiness: "amp_readinesses",
   amp_masterdata: "amp_masterdatas",
   amp_operationalactivity: "amp_operationalactivities",
-  amp_marketingdaily: "amp_marketingdailies",
   transactioncurrency: "transactioncurrencies",
   systemuser: "systemusers",
   account: "accounts",

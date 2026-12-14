@@ -82,7 +82,6 @@ export const choices: Record<string, string[]> = {
   paymentrecordstatus: ["Scheduled", "Invoiced", "Paid", "Cancelled"],
   guestrole: ["Speaker", "Board", "Organising team", "Sponsor guest", "Other"],
   ticketstatus: ["Requested", "Booked", "Not needed"],
-  marketingsource: ["Meta", "Marketing CRM", "Manual"],
 };
 
 export const choiceDisplay: Record<string, string> = {
@@ -103,7 +102,7 @@ export const choiceDisplay: Record<string, string> = {
   registrationpaymentstatus: "Registration Payment Status", surveystatus: "Survey Status", itemtype: "Registration Item Type",
   scanpoint: "Scan Point", scanresult: "Scan Result", linestatus: "Budget Line Status", linepaymentstatus: "Budget Line Payment Status",
   paymentdirection: "Payment Direction", paymenttype: "Payment Type", paymentrecordstatus: "Payment Status", guestrole: "Guest Role",
-  ticketstatus: "Ticket Status", marketingsource: "Marketing Data Source",
+  ticketstatus: "Ticket Status",
 };
 
 const R: ColOpts = { req: true };
@@ -165,6 +164,18 @@ export const tables: TableDef[] = [
       ["netresult", "Net Result", "money", NEG],
       ["registeredcount", "Registered Count", "int", { min: 0 }],
       ["attendedcount", "Attended Count", "int", { min: 0 }],
+      // Marketing campaign (CLAUDE.md §4.11) — kept on the program; Marketing and Studio link their records to it by lookup.
+      ["campaignname", "Campaign Name", "text", { len: 300 }],
+      ["marketingbudget", "Marketing Budget", "money"],
+      ["leadtarget", "Lead Target", "int", { min: 0 }],
+      ["registrationtarget", "Registration Target", "int", { min: 0 }],
+      ["campaignstartdate", "Campaign Start Date", "date"],
+      ["campaigndurationdays", "Campaign Duration (days)", "int", { min: 0 }],
+      ["marketingspend", "Marketing Spend to Date", "money"],
+      ["leadsactual", "Leads to Date", "int", { min: 0 }],
+      ["registrationsactual", "Marketing Registrations to Date", "int", { min: 0 }],
+      ["unlinkedleads", "Unlinked Leads", "int", { min: 0 }],
+      ["marketingactualson", "Marketing Actuals Updated On", "date"],
     ] },
   { name: "programstage", display: "Program Stage", plural: "Program Stages", audit: true, desc: "Status and progress of each lifecycle stage (8 rows per program)", primary: ["Name", 200],
     keys: [["programstage_key", "Program and Stage", ["programid", "stagedefinitionid"]]],
@@ -764,28 +775,6 @@ export const tables: TableDef[] = [
       ["invoicenumber", "Invoice Number", "text", { len: 100 }],
       ["ponumber", "PO Number", "text", { len: 100 }],
       ["paymentstatus", "Payment Status", "choice", { set: "paymentrecordstatus" }],
-    ] },
-  { name: "marketingplan", display: "Marketing Plan", plural: "Marketing Plans", desc: "Campaign link and targets of a program", primary: ["Name", 300], oneToOne: true,
-    cols: [PROG,
-      ["campaignname", "Campaign Name", "text", { len: 300 }],
-      ["crmcampaignid", "Marketing CRM Campaign ID", "text", { len: 100 }],
-      ["studioeventid", "Venture Studio Event ID", "text", { len: 100 }],
-      ["budget", "Budget", "money"],
-      ["leadtarget", "Lead Target", "int", { min: 0 }],
-      ["registrationtarget", "Registration Target", "int", { min: 0 }],
-      ["startdate", "Start Date", "date"],
-      ["durationdays", "Duration (days)", "int", { min: 0 }],
-      ["unlinkedleads", "Unlinked Leads", "int", { min: 0 }],
-    ] },
-  { name: "marketingdaily", display: "Marketing Daily", plural: "Marketing Daily Actuals", desc: "Daily spend, leads and registrations", primary: ["Name", 200],
-    keys: [["plandate_key", "Plan and Date", ["marketingplanid", "date"]]],
-    cols: [
-      ["marketingplanid", "Marketing Plan", "lookup", { target: "@marketingplan", parental: true, req: true }],
-      ["date", "Date", "date", R],
-      ["spend", "Spend", "money"],
-      ["leads", "Leads", "int", { min: 0 }],
-      ["registrations", "Registrations", "int", { min: 0 }],
-      ["source", "Source", "choice", { set: "marketingsource" }],
     ] },
 ];
 

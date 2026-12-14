@@ -24,6 +24,7 @@ These override the generic names used in the rest of this file.
 - **Schema source of truth:** `src/lib/schemaDef.ts`. The script `tools/dataverse/build.mjs` creates whatever in that file is missing from Dataverse (tables, columns, choices, lookups, keys). Change the schema there first, then run the script.
 - **Name clash:** `amp_visit.amp_outcome` already exists as the Academy "Outcome / Comment" text column, so the activity outcome choice in §6.6 is **`amp_activityoutcome`**.
 - **Rollup and calculated columns** (totals, counts, Done, Nights, Present) are plain columns kept up to date by the app (later by flows or plug-ins), the same way the Academy model works.
+- **Marketing data is on the program, not in separate tables** (decision 14 Dec 2026): `aca_marketingplan` and `aca_marketingdaily` (§7.1 #17–18) are **not** built. Campaign name, marketing budget, lead and registration targets, campaign start date and duration, and the "to date" actuals (spend, leads, registrations, unlinked leads, updated on) are columns on `amp_program`. The Marketing and Studio apps link their own campaign / event records to `amp_program` with a lookup column on their tables; a Power Automate flow creates those records when a program is approved to start. This app only reads them.
 - **Positions** live in `src/lib/config.ts`; the lifecycle engine for the Academy is `src/lib/workflow.ts`; conference logic goes in its own module and must not change Academy behaviour.
 
 ---

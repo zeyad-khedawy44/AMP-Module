@@ -10,7 +10,7 @@ import { Section, Stat, StatusBadge, fmtDate, fmtDateTime, useAction, useStyles 
 import { CPOS, PRODUCTION_CATEGORIES } from "../../lib/conference/config";
 import {
   agreeVenue, boothProblems, childFixed, computeTotals, currencyBind, ensurePermitFeeLine, isProductionLine, lineDone, mdName, money,
-  parseSockets, permitOf, setPermitStatus, agreedVenue, type Booth, type ConfBundle,
+  marketingPacing, parseSockets, permitOf, setPermitStatus, agreedVenue, type Booth, type ConfBundle,
 } from "../../lib/conference/engine";
 import { closingReportHtml, downloadHtml, printHtml } from "../../lib/conference/print";
 import { create, update } from "../../lib/dv";
@@ -563,41 +563,32 @@ function LogisticsPanel(p: PanelProps) {
 }
 
 // ---- 12 Marketing & Studio ---------------------------------------------------------------------
+// Campaign data lives on the program. Marketing and Studio link their own records to the program by lookup;
+// the "to date" actuals are filled from the Marketing app (flow, TODO(DEV)) and can be corrected here.
 function MarketingPanel({ cb, canEdit }: PanelProps) {
-  const m = cb.marketingplan;
+  const p = cb.program;
   const refresh = useRefreshAll();
-  if (!m) return <Section title="Marketing plan"><Text>No marketing plan.</Text></Section>;
-  const start = m.amp_startdate ? Date.parse(String(m.amp_startdate).slice(0, 10)) : NaN;
-  const dur = Number(m.amp_durationdays ?? 0);
-  const elapsed = Number.isNaN(start) || !dur ? 0 : Math.max(0, Math.min(dur, Math.floor((Date.now() - start) / 86_400_000) + 1));
-  const toDate = (target: number) => (dur ? Math.round((target * elapsed) / dur) : 0);
-  const sum = (k: string) => cb.dailies.reduce((a, d) => a + Number(d[k] ?? 0), 0);
-  const leads = sum("amp_leads"), regs = sum("amp_registrations"), spend = sum("amp_spend");
+  const { dur, elapsed, toDate } = marketingPacing(p);
+  const leads = Number(p.amp_leadsactual ?? 0), regs = Number(p.amp_registrationsactual ?? 0), spend = Number(p.amp_marketingspend ?? 0);
   return (
     <>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(180px,1fr))", gap: 12 }}>
-        <Stat label="Spend to date" value={money(cb.program, spend)} hint={`Target to date ${money(cb.program, toDate(Number(m.amp_budget ?? 0)))}`} />
-        <Stat label="Leads" value={leads} hint={`Target to date ${toDate(Number(m.amp_leadtarget ?? 0))} of ${m.amp_leadtarget ?? "—"}`} tone={leads < toDate(Number(m.amp_leadtarget ?? 0)) ? "warning" : "success"} />
-        <Stat label="Registrations (CRM)" value={regs} hint={`Target to date ${toDate(Number(m.amp_registrationtarget ?? 0))} of ${m.amp_registrationtarget ?? "—"}`} tone={regs < toDate(Number(m.amp_registrationtarget ?? 0)) ? "warning" : "success"} />
-        <Stat label="Campaign day" value={dur ? `${elapsed} / ${dur}` : "—"} />
+        <Stat label="Spend to date" value={money(p, spend)} hint={`Target to date ${money(p, toDate(p.amp_marketingbudget))} of ${money(p, p.amp_marketingbudget)}`} />
+        <Stat label="Leads to date" value={leads} hint={`Target to date ${toDate(p.amp_leadtarget)} of ${p.amp_leadtarget ?? "—"}`} tone={leads < toDate(p.amp_leadtarget) ? "warning" : "success"} />
+        <Stat label="Registrations (Marketing)" value={regs} hint={`Target to date ${toDate(p.amp_registrationtarget)} of ${p.amp_registrationtarget ?? "—"}`} tone={regs < toDate(p.amp_registrationtarget) ? "warning" : "success"} />
+        <Stat label="Campaign day" value={dur ? `${elapsed} / ${dur}` : "—"} hint={p.amp_marketingactualson ? `Actuals updated ${fmtDate(p.amp_marketingactualson)}` : undefined} />
       </div>
-      <Section title="Marketing plan">
-        <EntityForm table="marketingplan" record={m} readOnly={!canEdit}
-          only={["campaignname", "budget", "leadtarget", "registrationtarget", "startdate", "durationdays", "crmcampaignid", "studioeventid", "unlinkedleads"]}
-          labels={{ crmcampaignid: "Marketing CRM campaign id", studioeventid: "Venture Studio event id" }} onSaved={() => refresh()} />
-        <Text size={200}>Campaign creation in the Marketing CRM and event creation in Venture Studio Management are stubs until access is granted (TODO(DEV)).</Text>
+      <Section title="Campaign">
+        <EntityForm table="program" record={p} readOnly={!canEdit}
+          only={["campaignname", "marketingbudget", "leadtarget", "registrationtarget", "campaignstartdate", "campaigndurationdays"]}
+          onSaved={() => refresh()} />
       </Section>
-      <Crud title="Daily actuals" table="marketingdaily" rows={cb.dailies} canEdit={canEdit} addLabel="Add day"
-        columns={[
-          { key: "d", label: "Date", render: (r) => fmtDate(String(r.amp_date).slice(0, 10)) }, { key: "s", label: "Spend", render: (r) => money(cb.program, r.amp_spend) },
-          { key: "l", label: "Leads", render: (r) => r.amp_leads ?? "" }, { key: "r", label: "Registrations", render: (r) => r.amp_registrations ?? "" },
-          { key: "src", label: "Source", render: (r) => lbl("marketingsource", r.amp_source) },
-        ]}
-        form={{
-          only: ["date", "spend", "leads", "registrations", "source"], fixed: { ...bind("marketingplanid", "marketingplan", m.amp_marketingplanid), ...currencyBind(cb.program), amp_source: C("marketingsource", "Manual") },
-          extraValidate: (v) => (cb.dailies.some((d) => String(d.amp_date).slice(0, 10) === v.date) ? "This date already has actuals; edit that row." : undefined),
-          transform: (p, v) => ({ ...p, amp_name: `${m.amp_campaignname ?? "Campaign"} · ${v.date}` }),
-        }} />
+      <Section title="Actuals to date">
+        <EntityForm table="program" record={p} readOnly={!canEdit}
+          only={["marketingspend", "leadsactual", "registrationsactual", "unlinkedleads", "marketingactualson"]}
+          onSaved={() => refresh()} />
+        <Text size={200}>These figures will be filled automatically from the Marketing app once its tables are linked to the program (TODO(DEV)).</Text>
+      </Section>
     </>
   );
 }

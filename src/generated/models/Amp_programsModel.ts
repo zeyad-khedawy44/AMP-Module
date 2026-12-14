@@ -65,6 +65,9 @@ export type Amp_programsstatuscode = keyof typeof Amp_programsstatuscode;
 export interface Amp_programsBase {
   "amp_agreedvenueoptionid@odata.bind"?: string;
   amp_attendedcount?: number;
+  amp_campaigndurationdays?: number;
+  amp_campaignname?: string;
+  amp_campaignstartdate?: string;
   amp_certificaterule?: Amp_programsamp_certificaterule;
   amp_city?: string;
   amp_country?: Amp_programsamp_country;
@@ -77,6 +80,11 @@ export interface Amp_programsBase {
   amp_greenlightdecision?: Amp_programsamp_greenlightdecision;
   amp_greenlighton?: string;
   amp_istest?: boolean;
+  amp_leadsactual?: number;
+  amp_leadtarget?: number;
+  amp_marketingactualson?: string;
+  amp_marketingbudget?: number;
+  amp_marketingspend?: number;
   amp_name: string;
   amp_netresult?: number;
   amp_noworkshops?: boolean;
@@ -98,6 +106,8 @@ export interface Amp_programsBase {
   "amp_programtypeid@odata.bind"?: string;
   "amp_regionid@odata.bind"?: string;
   amp_registeredcount?: number;
+  amp_registrationsactual?: number;
+  amp_registrationtarget?: number;
   amp_route?: Amp_programsamp_route;
   amp_series?: string;
   "amp_specialtyid@odata.bind"?: string;
@@ -108,6 +118,7 @@ export interface Amp_programsBase {
   amp_totalactualcost?: number;
   amp_totalbudget?: number;
   amp_totalrevenue?: number;
+  amp_unlinkedleads?: number;
   amp_workshopscancontrol?: boolean;
   importsequencenumber?: number;
   overriddencreatedon?: string;
@@ -134,6 +145,8 @@ export interface Amp_programs extends Amp_programsBase {
   amp_greenlightbyidyominame?: string;
   amp_greenlightdecisionname?: string;
   amp_istestname?: string;
+  amp_marketingbudget_base?: number;
+  amp_marketingspend_base?: number;
   amp_netresult_base?: number;
   amp_noworkshopsname?: string;
   amp_ownerpositionidname?: string;

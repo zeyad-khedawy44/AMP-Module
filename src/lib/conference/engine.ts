@@ -23,14 +23,14 @@ export interface ConfBundle {
   faculty: Rec[]; sessions: Rec[]; workshops: Rec[]; eventdays: Rec[]; permits: Rec[];
   sponsorships: Rec[]; packages: Rec[]; venueoptions: Rec[]; pricelists: Rec[];
   registrations: Rec[]; items: Rec[]; budgetlines: Rec[]; payments: Rec[]; guests: Rec[];
-  marketingplan?: Rec; dailies: Rec[]; visits: Rec[]; documents: Rec[]; assignments: Rec[];
+  visits: Rec[]; documents: Rec[]; assignments: Rec[];
   masterdata: Rec[];
 }
 
 export async function loadConf(programId: string, ref: Ref): Promise<ConfBundle> {
   const f = `_amp_programid_value eq ${programId}`;
   const [programs, stages, faculty, sessions, workshops, eventdays, permits, sponsorships, packages, venueoptions, pricelists,
-    registrations, items, budgetlines, payments, guests, plans, visits, documents, assignments, masterdata] = await Promise.all([
+    registrations, items, budgetlines, payments, guests, visits, documents, assignments, masterdata] = await Promise.all([
     list("program", { filter: `amp_programid eq ${programId}` }),
     list("programstage", { filter: f }),
     list("programinstructor", { filter: f }),
@@ -47,7 +47,6 @@ export async function loadConf(programId: string, ref: Ref): Promise<ConfBundle>
     list("budgetline", { filter: f }),
     list("payment", { filter: f, orderBy: ["amp_duedate asc"] }),
     list("guest", { filter: f }),
-    list("marketingplan", { filter: f }),
     list("visit", { filter: f, orderBy: ["amp_visitdate desc"] }),
     list("document", { filter: f, orderBy: ["createdon desc"] }),
     list("assignment", { filter: f, orderBy: ["createdon desc"] }),
@@ -56,14 +55,10 @@ export async function loadConf(programId: string, ref: Ref): Promise<ConfBundle>
   const program = programs[0];
   if (!program) fail("Conference not found");
   const seqOf = (st: Rec) => v(ref.stages.find((d) => d.amp_stagedefinitionid === lid(st, "stagedefinitionid")), "sequence") ?? 99;
-  const plan = plans[0];
-  const [partner, dailies] = await Promise.all([
-    lid(program, "partnerid") ? list("partner", { filter: `amp_partnerid eq ${lid(program, "partnerid")}` }).then((r) => r[0]) : Promise.resolve(undefined),
-    plan ? list("marketingdaily", { filter: `_amp_marketingplanid_value eq ${plan.amp_marketingplanid}`, orderBy: ["amp_date asc"] }) : Promise.resolve([]),
-  ]);
+  const partner = await (lid(program, "partnerid") ? list("partner", { filter: `amp_partnerid eq ${lid(program, "partnerid")}` }).then((r) => r[0]) : Promise.resolve(undefined));
   return {
     program, partner, faculty, sessions, workshops, eventdays, permits, sponsorships, packages, venueoptions, pricelists, registrations, items,
-    budgetlines, payments, guests, marketingplan: plan, dailies, visits, documents, assignments, masterdata,
+    budgetlines, payments, guests, visits, documents, assignments, masterdata,
     stages: stages.map((s) => ({ ...s, seq: seqOf(s) })).sort((a, b) => a.seq - b.seq),
   };
 }
@@ -158,10 +153,9 @@ export function confStageChecks(cb: ConfBundle, seq: number): Check[] {
       ];
     }
     case 12: {
-      const m = cb.marketingplan;
       const last = lastEventDay(cb);
       return [
-        ck("Marketing plan with campaign, targets and start date", !!m && filled(m.amp_campaignname) && num(m.amp_registrationtarget) > 0 && filled(m.amp_startdate)),
+        ck("Campaign name, registration target and campaign start date set", filled(p.amp_campaignname) && num(p.amp_registrationtarget) > 0 && filled(p.amp_campaignstartdate)),
         ck("Event has taken place", !!last && todayIso() > last),
       ];
     }
@@ -271,6 +265,7 @@ export async function createConference(s: Session, ref: Ref, partner: Rec, yesAc
     amp_enddate: input.enddate || null,
     amp_targetcapacity: input.targetcapacity ?? null,
     amp_objective: `Conference with ${partner.amp_name}`,
+    amp_campaignname: input.name.trim(), // campaign name matches the program so leads attach (§4.11)
     amp_programstatus: C("programstatus", "Preparing"),
     amp_overallprogress: 0,
     amp_partnersharetype: partner.amp_defaultsharetype ?? C("partnersharetype", "Percentage"),
@@ -299,9 +294,7 @@ export async function createConference(s: Session, ref: Ref, partner: Rec, yesAc
     });
     rows.push({ ...r, amp_stagestatus: C("stagestatus", seq === 1 ? "Completed" : "Upcoming"), seq, _amp_stagedefinitionid_value: d.amp_stagedefinitionid });
   }
-  // Marketing plan (1:1) — campaign name matches the program so leads attach (§4.11)
   const full = (await list("program", { filter: `amp_programid eq ${id}` }))[0];
-  await create("marketingplan", { amp_name: `${code} · Marketing`, amp_campaignname: input.name.trim(), ...childFixed(full) });
   // Sponsor import: every sponsor company from earlier conferences, status Not contacted
   await importSponsors(full);
   // Integrations (§9) — stubs until access is granted
@@ -420,6 +413,15 @@ export async function awardQuotation(quotes: Rec[], quote: Rec, line: Rec) {
     amp_actualamount: num(quote.amp_amount),
     ...(lbl("linestatus", line.amp_linestatus) === "Planned" || !line.amp_linestatus ? { amp_linestatus: C("linestatus", "Quoted") } : {}),
   });
+}
+
+// ---- Marketing pacing (§4.11): targets spread evenly over the campaign ----------------------
+export function marketingPacing(p: Rec) {
+  const start = p?.amp_campaignstartdate ? Date.parse(String(p.amp_campaignstartdate).slice(0, 10)) : NaN;
+  const dur = num(p?.amp_campaigndurationdays);
+  const elapsed = Number.isNaN(start) || !dur ? 0 : Math.max(0, Math.min(dur, Math.floor((Date.now() - start) / 86_400_000) + 1));
+  const toDate = (target: unknown) => (dur ? Math.round((num(target) * elapsed) / dur) : 0);
+  return { dur, elapsed, toDate };
 }
 
 // ---- Totals (rules 16–17): kept by the app until flows/plug-ins take over -------------------

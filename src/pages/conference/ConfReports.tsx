@@ -6,7 +6,7 @@ import { Loading, PageHeader, Section, Stat, downloadCsv, useStyles } from "../.
 import { useTable } from "../../lib/dv";
 import { programLabel } from "../../lib/hooks";
 import { choiceLabel, lid, lname, type Rec } from "../../lib/model";
-import { money } from "../../lib/conference/engine";
+import { marketingPacing, money } from "../../lib/conference/engine";
 import { useConferences } from "./common";
 
 const year = String(new Date().getFullYear());
@@ -19,8 +19,6 @@ export function ConfReportsPage() {
   const faculty = useTable("programinstructor", { filter: "statecode eq 0" });
   const sponsorships = useTable("sponsorship", { filter: "statecode eq 0" });
   const partners = useTable("partner", { filter: "statecode eq 0" });
-  const plans = useTable("marketingplan", { filter: "statecode eq 0" });
-  const dailies = useTable("marketingdaily", { filter: "statecode eq 0" });
   const [tab, setTab] = useState("doctors");
   const [q, setQ] = useState("");
   const [partner, setPartner] = useState("");
@@ -118,20 +116,13 @@ export function ConfReportsPage() {
       )}
       {tab === "marketing" && (
         <Section title="Marketing pacing (target to date = target × days elapsed ÷ duration)">
-          <DataTable rows={(plans.data ?? []).filter((m) => shownIds.has(lid(m, "programid")))} rowKey={(r) => r.amp_marketingplanid} empty="No marketing plans."
+          <DataTable rows={shown.filter((c) => c.amp_campaignstartdate)} rowKey={(r) => r.amp_programid} empty="No campaigns with a start date."
             columns={[
-              { key: "n", label: "Conference", render: (r) => programLabel(progOf(r)) },
-              ...(["leads", "registrations"] as const).map((k) => ({
-                key: k, label: k === "leads" ? "Leads (actual / to date / target)" : "Registrations (actual / to date / target)",
-                render: (r: Rec) => {
-                  const start = r.amp_startdate ? Date.parse(String(r.amp_startdate).slice(0, 10)) : NaN, dur = Number(r.amp_durationdays ?? 0);
-                  const el = Number.isNaN(start) || !dur ? 0 : Math.max(0, Math.min(dur, Math.floor((Date.now() - start) / 86_400_000) + 1));
-                  const target = Number(k === "leads" ? r.amp_leadtarget : r.amp_registrationtarget) || 0;
-                  const act = (dailies.data ?? []).filter((d) => lid(d, "marketingplanid") === r.amp_marketingplanid).reduce((a, d) => a + Number(d[`amp_${k}`] ?? 0), 0);
-                  return `${act} / ${dur ? Math.round((target * el) / dur) : 0} / ${target}`;
-                },
-              })),
-              { key: "s", label: "Spend / budget", render: (r) => `${money(progOf(r), (dailies.data ?? []).filter((d) => lid(d, "marketingplanid") === r.amp_marketingplanid).reduce((a, d) => a + Number(d.amp_spend ?? 0), 0))} / ${money(progOf(r), r.amp_budget)}` },
+              { key: "n", label: "Conference", render: (r) => programLabel(r) },
+              { key: "d", label: "Day", render: (r) => { const m = marketingPacing(r); return m.dur ? `${m.elapsed} / ${m.dur}` : "—"; } },
+              { key: "l", label: "Leads (actual / to date / target)", render: (r) => `${r.amp_leadsactual ?? 0} / ${marketingPacing(r).toDate(r.amp_leadtarget)} / ${r.amp_leadtarget ?? 0}` },
+              { key: "rg", label: "Registrations (actual / to date / target)", render: (r) => `${r.amp_registrationsactual ?? 0} / ${marketingPacing(r).toDate(r.amp_registrationtarget)} / ${r.amp_registrationtarget ?? 0}` },
+              { key: "s", label: "Spend / budget", render: (r) => `${money(r, r.amp_marketingspend ?? 0)} / ${money(r, r.amp_marketingbudget)}` },
             ]} />
         </Section>
       )}

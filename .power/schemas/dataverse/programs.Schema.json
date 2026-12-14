@@ -50,6 +50,28 @@
           "x-ms-read-only": true,
           "maxLength": 200
         },
+        "amp_campaigndurationdays": {
+          "type": "string",
+          "title": "Campaign Duration (days)",
+          "x-ms-dataverse-attribute": "amp_campaigndurationdays",
+          "x-ms-dataverse-type": "IntegerType",
+          "x-ms-schema-name": "amp_campaigndurationdays"
+        },
+        "amp_campaignname": {
+          "type": "string",
+          "title": "Campaign Name",
+          "x-ms-dataverse-attribute": "amp_campaignname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_campaignname",
+          "maxLength": 300
+        },
+        "amp_campaignstartdate": {
+          "type": "string",
+          "title": "Campaign Start Date",
+          "x-ms-dataverse-attribute": "amp_campaignstartdate",
+          "x-ms-dataverse-type": "DateTimeType",
+          "x-ms-schema-name": "amp_campaignstartdate"
+        },
         "amp_certificaterule": {
           "type": "string",
           "title": "Certificate Rule",
@@ -305,6 +327,57 @@
           "x-ms-dataverse-attribute": "amp_istestname",
           "x-ms-dataverse-type": "VirtualType",
           "x-ms-schema-name": "amp_istestName",
+          "x-ms-read-only": true
+        },
+        "amp_leadsactual": {
+          "type": "string",
+          "title": "Leads to Date",
+          "x-ms-dataverse-attribute": "amp_leadsactual",
+          "x-ms-dataverse-type": "IntegerType",
+          "x-ms-schema-name": "amp_leadsactual"
+        },
+        "amp_leadtarget": {
+          "type": "string",
+          "title": "Lead Target",
+          "x-ms-dataverse-attribute": "amp_leadtarget",
+          "x-ms-dataverse-type": "IntegerType",
+          "x-ms-schema-name": "amp_leadtarget"
+        },
+        "amp_marketingactualson": {
+          "type": "string",
+          "title": "Marketing Actuals Updated On",
+          "x-ms-dataverse-attribute": "amp_marketingactualson",
+          "x-ms-dataverse-type": "DateTimeType",
+          "x-ms-schema-name": "amp_marketingactualson"
+        },
+        "amp_marketingbudget": {
+          "type": "string",
+          "title": "Marketing Budget",
+          "x-ms-dataverse-attribute": "amp_marketingbudget",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "amp_marketingbudget"
+        },
+        "amp_marketingbudget_base": {
+          "type": "string",
+          "title": "Marketing Budget (Base)",
+          "x-ms-dataverse-attribute": "amp_marketingbudget_base",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "amp_marketingbudget_Base",
+          "x-ms-read-only": true
+        },
+        "amp_marketingspend": {
+          "type": "string",
+          "title": "Marketing Spend to Date",
+          "x-ms-dataverse-attribute": "amp_marketingspend",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "amp_marketingspend"
+        },
+        "amp_marketingspend_base": {
+          "type": "string",
+          "title": "Marketing Spend to Date (Base)",
+          "x-ms-dataverse-attribute": "amp_marketingspend_base",
+          "x-ms-dataverse-type": "MoneyType",
+          "x-ms-schema-name": "amp_marketingspend_Base",
           "x-ms-read-only": true
         },
         "amp_name": {
@@ -683,6 +756,20 @@
           "x-ms-dataverse-type": "IntegerType",
           "x-ms-schema-name": "amp_registeredcount"
         },
+        "amp_registrationsactual": {
+          "type": "string",
+          "title": "Marketing Registrations to Date",
+          "x-ms-dataverse-attribute": "amp_registrationsactual",
+          "x-ms-dataverse-type": "IntegerType",
+          "x-ms-schema-name": "amp_registrationsactual"
+        },
+        "amp_registrationtarget": {
+          "type": "string",
+          "title": "Registration Target",
+          "x-ms-dataverse-attribute": "amp_registrationtarget",
+          "x-ms-dataverse-type": "IntegerType",
+          "x-ms-schema-name": "amp_registrationtarget"
+        },
         "amp_route": {
           "type": "string",
           "title": "Route",
@@ -823,6 +910,13 @@
           "x-ms-dataverse-type": "MoneyType",
           "x-ms-schema-name": "amp_totalrevenue_Base",
           "x-ms-read-only": true
+        },
+        "amp_unlinkedleads": {
+          "type": "string",
+          "title": "Unlinked Leads",
+          "x-ms-dataverse-attribute": "amp_unlinkedleads",
+          "x-ms-dataverse-type": "IntegerType",
+          "x-ms-schema-name": "amp_unlinkedleads"
         },
         "amp_workshopscancontrol": {
           "type": "string",

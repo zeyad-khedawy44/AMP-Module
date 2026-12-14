@@ -22,11 +22,12 @@ Users need a Dataverse security role that grants access to the `amp_` tables. No
 
 ## Conference extension
 
-- **Schema**: `src/lib/schemaDef.ts` is the source of truth. `cd tools/dataverse && npm install && node build.mjs` creates whatever is missing in DT New (choices, 18 shared tables, columns, lookups, the stage prerequisite N:N, alternate keys, environment variables) inside the AMPModule solution. It never publishes customizations.
+- **Schema**: `src/lib/schemaDef.ts` is the source of truth. `cd tools/dataverse && npm install && node build.mjs` creates whatever is missing in DT New (choices, 16 shared tables, columns, lookups, the stage prerequisite N:N, alternate keys, environment variables) inside the AMPModule solution. It never publishes customizations.
 - **Configuration**: `node seed-conference.mjs` back-fills `amp_entity`, loads the 13 Conference stage definitions with prerequisites, the placeholder Conference Positions and the Conference master data. Run it together with the app push (the previous app version would add Conference stages to new Academy programs). `--dry-run` reports only.
 - **Who sees Conference**: anyone holding a Conference or Shared Position. The Academy Manager appoints the first Conference Manager in Administration → Employee Registry.
 - **Screens** (`src/pages/conference/`): Board (partners, activities, create conference from a Yes), Conferences + workspace (13-step rail, stage panels), Registration & attendance (price list, registrations, CSV upload, QR, badges, survey, certificates), Scanner (camera or handheld, offline pack and queue, central uniqueness on sync), Budget & costs (lines, quotations, payments, partner share, net result, closing report), Conference reports.
 - **Engine**: `src/lib/conference/engine.ts` (stage gates, completion rules, activity outcomes, currency inheritance, totals, scans). Printable badges, certificates and the closing report: `src/lib/conference/print.ts`.
+- **Marketing & Studio**: campaign targets and "to date" actuals are columns on `amp_program`. The Marketing and Studio apps link their records to the program by lookup (flow TODO(DEV)); this app only monitors.
 - **Placeholders** are marked `TODO(BIZ)` (business values) and `TODO(DEV)` (integrations: Marketing CRM, Meta, Venture Studio, email flows).
 
 ## Structure
