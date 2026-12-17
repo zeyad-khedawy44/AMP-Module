@@ -2,7 +2,6 @@ import { Dropdown, Option, Text } from "@fluentui/react-components";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Empty, ErrorNote, Loading, PageHeader, Section, StatusBadge, useStyles } from "../components/ui";
-import { useTable } from "../lib/dv";
 import { programLabel, useBundle, useRefData } from "../lib/hooks";
 import { choiceLabel } from "../lib/model";
 import { stageStatus } from "../lib/workflow";

@@ -1,7 +1,7 @@
 import {
-  Button, Dialog, DialogBody, DialogContent, DialogSurface, DialogTitle, Dropdown, Field, Option, Tab, TabList, Text, Tooltip, tokens,
+  Button, Dialog, DialogBody, DialogContent, DialogSurface, DialogTitle, Dropdown, Field, Input, Option, Tab, TabList, Text, Tooltip, tokens,
 } from "@fluentui/react-components";
-import { Checkmark16Regular, Delete16Regular, Edit16Regular, Open16Regular } from "@fluentui/react-icons";
+import { Checkmark16Regular, Delete16Regular, Edit16Regular, Open16Regular, Search20Regular } from "@fluentui/react-icons";
 import { useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { DataTable } from "../components/DataTable";
@@ -12,12 +12,12 @@ import { useRefreshAll } from "../lib/hooks";
 import { C, choiceLabel, choiceOptions, lname, type Field as MField, type Rec } from "../lib/model";
 import { useSession } from "../lib/session";
 import { completeAssignment, isOverdue, nowIso, today } from "../lib/workflow";
-import { ofEntity, useEntity, useIsManager } from "../lib/entity";
+import { ofEntity, useEntity } from "../lib/entity";
 import { inEntity } from "../lib/model";
 
 const FV = "@OData.Community.Display.V1.FormattedValue";
 const ownerOf = (r: Rec) => r[`_ownerid_value${FV}`] ?? "";
-const posOf = (a: Rec) => a[`_amp_ownerpositionid_value${FV}`] ?? "";
+const progOf = (a: Rec) => lname(a, "programid") || "—";
 const tStatus = (t: Rec) => choiceLabel("taskstatus", t.amp_taskstatus);
 const isOpenTask = (t: Rec) => !["Completed", "Cancelled"].includes(tStatus(t));
 const aOverdue = (a: Rec) => !!a.amp_duedate && a.amp_duedate < today();
@@ -43,9 +43,7 @@ const ASSIGN_FIELD: MField = { name: "ownerid", short: "assignto", label: "Assig
 const TASK_FIELDS = ["name", "programid", "project", "category", "priority", "taskstatus", "deliverabletype", "progress", "startdate", "duedate", "estimatedhours", "actualhours", "recurrence", "blocked", "link", "notes"];
 
 function TaskDialog({ open, task, onClose }: { open: boolean; task?: Rec; onClose: () => void }) {
-  const s = useSession();
   const { entity } = useEntity();
-  const isMgr = useIsManager();
   const refresh = useRefreshAll();
   const [assignee, setAssignee] = useState<{ id: string; name: string } | null>(null);
   const [err, setErr] = useState<string>();
@@ -57,15 +55,9 @@ function TaskDialog({ open, task, onClose }: { open: boolean; task?: Rec; onClos
           <DialogContent>
             {open && (
               <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                {isMgr ? (
-                  <Field label="Assign to" hint={task ? `Currently: ${ownerOf(task)}` : "Leave empty to keep the task yourself"}>
-                    <FieldInput f={ASSIGN_FIELD} value={assignee} onChange={setAssignee} />
-                  </Field>
-                ) : (
-                  <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>
-                    This task is yours. Assigning tasks to other team members is restricted to the Academy Manager.
-                  </Text>
-                )}
+                <Field label="Assign to" hint={task ? `Currently: ${ownerOf(task)}` : "Leave empty to keep the task yourself"}>
+                  <FieldInput f={ASSIGN_FIELD} value={assignee} onChange={setAssignee} />
+                </Field>
                 {err && <Text style={{ color: tokens.colorPaletteRedForeground1 }}>{err}</Text>}
                 <EntityForm
                   table="task"
@@ -77,13 +69,12 @@ function TaskDialog({ open, task, onClose }: { open: boolean; task?: Rec; onClos
                   extraValidate={(v) => {
                     if (!v.startdate || !v.duedate) return "Start and due dates are required";
                     if (v.duedate < v.startdate) return "Due date cannot be before start date";
-                    if (assignee && !isMgr) return "Assigning tasks to other team members is restricted to the Academy Manager";
                     return undefined;
                   }}
                   transform={(p, v) => {
                     const out: Rec = { ...p };
                     if (!task) { out.amp_tasktype = C("tasktype", "Personal"); out.amp_entity = C("entity", entity); }
-                    if (assignee && isMgr) out["ownerid@odata.bind"] = `/systemusers(${assignee.id})`;
+                    if (assignee) out["ownerid@odata.bind"] = `/systemusers(${assignee.id})`;
                     if (choiceLabel("taskstatus", v.taskstatus) === "Completed" && (!task || tStatus(task) !== "Completed")) { out.amp_completedon = nowIso(); out.amp_progress = 100; }
                     return out;
                   }}
@@ -101,12 +92,11 @@ function TaskDialog({ open, task, onClose }: { open: boolean; task?: Rec; onClos
 
 function FilterDrop({ label, value, options, onChange }: { label: string; value: string; options: string[]; onChange: (v: string) => void }) {
   return (
-    <Field label={label} style={{ minWidth: 150 }}>
-      <Dropdown value={value || "All"} selectedOptions={[value]} onOptionSelect={(_, d) => onChange(d.optionValue ?? "")}>
-        <Option value="" text="All">All</Option>
-        {options.map((o) => <Option key={o} value={o}>{o}</Option>)}
-      </Dropdown>
-    </Field>
+    <Dropdown className={`filter-facet${value ? " is-on" : ""}`} aria-label={label} placeholder={label} value={value ? `${label}: ${value}` : ""}
+      selectedOptions={[value]} onOptionSelect={(_, d) => onChange(d.optionValue === value ? "" : d.optionValue ?? "")}>
+      <Option value="" text={`All (${label.toLowerCase()})`}>{`All (${label.toLowerCase()})`}</Option>
+      {options.map((o) => <Option key={o} value={o}>{o}</Option>)}
+    </Dropdown>
   );
 }
 
@@ -132,7 +122,6 @@ export function TasksPage() {
   const st = useStyles();
   const s = useSession();
   const { entity } = useEntity();
-  const isMgr = useIsManager();
   const nav = useNavigate();
   const [params, setParams] = useSearchParams();
   const refresh = useRefreshAll();
@@ -141,29 +130,31 @@ export function TasksPage() {
   const [editing, setEditing] = useState<Rec | undefined>();
   const [dialog, setDialog] = useState(params.get("new") === "1");
   const [del, setDel] = useState<Rec | undefined>();
-  const [f, setF] = useState({ member: "", project: "", status: "", priority: "", due: params.get("due") === "today" ? "Today" : "" });
+  const [f, setF] = useState({ member: "", project: "", status: "", priority: "", due: params.get("due") === "today" ? "Today" : "", q: "" });
 
-  const tasks = useTable("task", isMgr ? {} : { filter: `_ownerid_value eq ${s.userId}` });
+  const tasks = useTable("task", {});
   const assignments = useTable("assignment", { filter: `amp_assignmentstatus eq ${C("assignmentstatus", "Open")}` });
 
   const allTasks = ofEntity(tasks.data, entity);
   const openAssign = ofEntity(assignments.data, entity);
   const myTasks = allTasks.filter((t) => t._ownerid_value === s.userId);
-  const myAssign = openAssign.filter((a) => s.positionNames.includes(posOf(a)));
 
-  const taskPass = (t: Rec) =>
+  const qx = f.q.trim().toLowerCase();
+  const qPass = (r: Rec) => !qx || [r.amp_name, r.amp_description, r.amp_notes, ownerOf(r), progOf(r)].join(" ").toLowerCase().includes(qx);
+  const filtering = !!(f.member || f.project || f.status || f.priority || f.due || qx);
+  const taskPass = (t: Rec) => qPass(t) &&
     (!f.member || ownerOf(t) === f.member) && (!f.project || choiceLabel("taskproject", t.amp_project) === f.project) &&
     (!f.status || tStatus(t) === f.status) && (!f.priority || choiceLabel("priority", t.amp_priority) === f.priority) &&
     dueMatch(t.amp_duedate, f.due, isOverdue(t));
-  const assignPass = (a: Rec) => (!f.member || posOf(a) === f.member) && (!f.status || f.status === "Not Started" || f.status === "In Progress") &&
+  const assignPass = (a: Rec) => qPass(a) && !f.member && (!f.status || f.status === "Not Started" || f.status === "In Progress") &&
     !f.project && !f.priority && dueMatch(a.amp_duedate, f.due, aOverdue(a));
 
   const scopeTasks = tab === "mywork" ? myTasks : allTasks;
-  const scopeAssign = tab === "mywork" ? myAssign : (isMgr ? openAssign : myAssign);
+  const scopeAssign = openAssign;
   const shownTasks = scopeTasks.filter(taskPass);
   const shownAssign = scopeAssign.filter(assignPass);
 
-  const members = useMemo(() => [...new Set([...allTasks.map(ownerOf), ...openAssign.map(posOf)].filter(Boolean))].sort(), [allTasks, openAssign]);
+  const members = useMemo(() => [...new Set(allTasks.map(ownerOf).filter(Boolean))].sort(), [allTasks]);
 
   const closeDialog = () => {
     setDialog(false); setEditing(undefined);
@@ -216,7 +207,7 @@ export function TasksPage() {
     { key: "name", label: "Assignment", render: (a: Rec) => a.amp_name },
     { key: "program", label: "Program", render: (a: Rec) => lname(a, "programid") },
     { key: "stage", label: "Stage", render: (a: Rec) => lname(a, "stagedefinitionid") },
-    { key: "pos", label: "Position", render: posOf },
+
     { key: "due", label: "Due", render: (a: Rec) => <span style={{ display: "flex", gap: 4 }}>{fmtDate(a.amp_duedate)}{aOverdue(a) && <StatusBadge value="Overdue" />}</span>, sortValue: (a: Rec) => a.amp_duedate ?? "" },
     {
       key: "actions", label: "", render: (a: Rec) => (
@@ -231,24 +222,31 @@ export function TasksPage() {
   // Tasks Manager widgets
   const workload = new Map<string, number>();
   for (const t of scopeTasks.filter(isOpenTask)) workload.set(ownerOf(t) || "—", (workload.get(ownerOf(t) || "—") ?? 0) + 1);
-  for (const a of scopeAssign) workload.set(posOf(a) || "—", (workload.get(posOf(a) || "—") ?? 0) + 1);
+  for (const a of scopeAssign) workload.set(progOf(a), (workload.get(progOf(a)) ?? 0) + 1);
   const statusDist = choiceOptions("taskstatus").map((o) => [o.label, scopeTasks.filter((t) => t.amp_taskstatus === o.value).length] as [string, number]);
   const alerts = [...scopeTasks.filter((t) => isOverdue(t) || (t.amp_blocked && isOpenTask(t))), ...scopeAssign.filter(aOverdue)];
 
   return (
     <div className={st.page}>
-      <PageHeader title={tab === "mywork" ? "My Tasks" : "Tasks Manager"} subtitle={s.primaryPositionName}
+      <PageHeader title={tab === "mywork" ? "My Tasks" : "Tasks Manager"} subtitle="Your personal tasks and the open work on programs and conferences."
         actions={<Button appearance="primary" onClick={() => { setEditing(undefined); setDialog(true); }}>Add task</Button>} />
       <TabList selectedValue={tab} onTabSelect={(_, d) => setTab(d.value as any)}>
         <Tab value="mywork">My Work</Tab>
         <Tab value="manager">Tasks Manager</Tab>
       </TabList>
-      <div className={st.row} style={{ alignItems: "flex-end" }}>
-        <FilterDrop label="Team Member / Position" value={f.member} options={members} onChange={(v) => setF({ ...f, member: v })} />
+      <div className="filter-pane" role="search">
+      <div className="filter-row">
+        <Input className="filter-search" contentBefore={<Search20Regular />} placeholder="Search tasks and program work" value={f.q} onChange={(_, d) => setF({ ...f, q: d.value })} />
+        <FilterDrop label="Team member" value={f.member} options={members} onChange={(v) => setF({ ...f, member: v })} />
         <FilterDrop label="Project" value={f.project} options={choiceOptions("taskproject").map((o) => o.label)} onChange={(v) => setF({ ...f, project: v })} />
         <FilterDrop label="Status" value={f.status} options={choiceOptions("taskstatus").map((o) => o.label)} onChange={(v) => setF({ ...f, status: v })} />
         <FilterDrop label="Priority" value={f.priority} options={choiceOptions("priority").map((o) => o.label)} onChange={(v) => setF({ ...f, priority: v })} />
         <FilterDrop label="Due" value={f.due} options={["Today", "This Week", "Overdue"]} onChange={(v) => setF({ ...f, due: v })} />
+        <span className="filter-summary">
+          {filtering ? <><b>{shownTasks.length + shownAssign.length}</b>&nbsp;of {scopeTasks.length + scopeAssign.length}</> : `${scopeTasks.length + scopeAssign.length} items`}
+          {filtering && <Button appearance="transparent" size="small" onClick={() => setF({ member: "", project: "", status: "", priority: "", due: "", q: "" })}>Clear all</Button>}
+        </span>
+      </div>
       </div>
 
       {tab === "manager" && (
@@ -260,21 +258,21 @@ export function TasksPage() {
             <Stat label="Blocked" value={scopeTasks.filter((t) => t.amp_blocked && isOpenTask(t)).length} tone="danger" />
           </div>
           <div className={st.grid2}>
-            <Section title="Team Workload"><Bars data={[...workload.entries()].sort((a, b) => b[1] - a[1])} /></Section>
+            <Section title="Workload (people and programs)"><Bars data={[...workload.entries()].sort((a, b) => b[1] - a[1])} /></Section>
             <Section title="Task Status Distribution"><Bars data={statusDist} /></Section>
           </div>
           <Section title={`Overdue & Blocked Alerts (${alerts.length})`}>
             {alerts.length === 0 ? <Empty text="No overdue or blocked work." /> : alerts.slice(0, 15).map((r) => (
               <Text key={r.amp_taskid ?? r.amp_assignmentid} size={300} style={{ color: tokens.colorPaletteRedForeground1 }}>
-                • {r.amp_name} — {r.amp_taskid ? ownerOf(r) : posOf(r)} — due {fmtDate(r.amp_duedate)}{r.amp_blocked ? " (blocked)" : ""}
+                • {r.amp_name} — {r.amp_taskid ? ownerOf(r) : progOf(r)} — due {fmtDate(r.amp_duedate)}{r.amp_blocked ? " (blocked)" : ""}
               </Text>
             ))}
           </Section>
         </>
       )}
 
-      <Section title={tab === "mywork" ? `Assigned to my Positions (${shownAssign.length})` : `Open assignments (${shownAssign.length})`}>
-        <DataTable rows={shownAssign} rowKey={(a) => a.amp_assignmentid} columns={assignCols} empty="No open assignments for your Positions." />
+      <Section title={`Open program work (${shownAssign.length})`}>
+        <DataTable rows={shownAssign} rowKey={(a) => a.amp_assignmentid} columns={assignCols} empty="No open program work." />
       </Section>
       <Section title={tab === "mywork" ? `My personal tasks (${shownTasks.length})` : `All Team Tasks (${shownTasks.length})`}>
         <DataTable rows={shownTasks} rowKey={(t) => t.amp_taskid} columns={taskCols} empty="No tasks match the filters." onRowClick={(t) => { setEditing(t); setDialog(true); }} />

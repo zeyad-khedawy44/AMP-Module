@@ -41,7 +41,6 @@ export interface Amp_registrationsBase {
   "amp_categoryid@odata.bind"?: string;
   amp_certificateissuedon?: string;
   amp_confirmationsenton?: string;
-  "amp_contactid@odata.bind"?: string;
   amp_crmreference?: string;
   amp_email: string;
   amp_ispresent?: boolean;
@@ -71,8 +70,6 @@ export interface Amp_registrations extends Amp_registrationsBase {
   amp_categoryidname?: string;
   amp_certificatefile?: string;
   amp_certificatefile_name?: string;
-  amp_contactidname?: string;
-  amp_contactidyominame?: string;
   amp_ispresentname?: string;
   amp_paymentmethodidname?: string;
   amp_paymentstatusname?: string;
@@ -99,8 +96,6 @@ export interface Amp_registrations extends Amp_registrationsBase {
   versionnumber?: number;
   amp_categoryid?: object;
   _amp_categoryid_value?: string;
-  amp_contactid?: object;
-  _amp_contactid_value?: string;
   amp_paymentmethodid?: object;
   _amp_paymentmethodid_value?: string;
   amp_programid?: object;

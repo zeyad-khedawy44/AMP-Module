@@ -41,7 +41,6 @@ export interface Amp_incidentsBase {
   amp_incidentid: string;
   amp_incidentstatus?: Amp_incidentsamp_incidentstatus;
   amp_name: string;
-  "amp_ownerpositionid@odata.bind"?: string;
   "amp_programid@odata.bind": string;
   amp_resolution?: string;
   amp_severity?: Amp_incidentsamp_severity;
@@ -58,7 +57,6 @@ export interface Amp_incidentsBase {
 export interface Amp_incidents extends Amp_incidentsBase {
   amp_categoryname?: string;
   amp_incidentstatusname?: string;
-  amp_ownerpositionidname?: string;
   amp_programidname?: string;
   amp_severityname?: string;
   createdbyname?: string;
@@ -77,8 +75,6 @@ export interface Amp_incidents extends Amp_incidentsBase {
   statecodename?: string;
   statuscodename?: string;
   versionnumber?: number;
-  amp_ownerpositionid?: object;
-  _amp_ownerpositionid_value?: string;
   amp_programid?: object;
   _amp_programid_value?: string;
   createdby?: object;

@@ -1,4 +1,4 @@
-import { Button, Dropdown, Field, Input, MessageBar, MessageBarBody, Option, Tab, TabList } from "@fluentui/react-components";
+import { Button, Dropdown, Field, Input, Option, Tab, TabList } from "@fluentui/react-components";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { DataTable } from "../components/DataTable";
@@ -6,7 +6,6 @@ import { Loading, Meter, PageHeader, Section, Stat, StatusBadge, downloadCsv, fm
 import { useTable } from "../lib/dv";
 import { programLabel } from "../lib/hooks";
 import { choiceLabel, choiceOptions, lname, type Rec } from "../lib/model";
-import { useSession } from "../lib/session";
 import { isOverdue, today } from "../lib/workflow";
 import { usePrograms } from "../lib/hooks";
 import { ofEntity } from "../lib/entity";
@@ -44,12 +43,11 @@ function Pick({ label, value, options, onChange }: { label: string; value: strin
 
 export function ReportsPage() {
   const st = useStyles();
-  const s = useSession();
   const nav = useNavigate();
   const [kind, setKind] = useState<Kind>("weekly");
   const [anchor, setAnchor] = useState(today());
   const [f, setF] = useState({ project: "", status: "", priority: "" });
-  const tasks = useTable("task", s.isManager ? {} : { filter: `_ownerid_value eq ${s.userId}` });
+  const tasks = useTable("task", {});
   const programs = usePrograms("Academy", { filter: "statecode eq 0" });
   const assignments = useTable("assignment");
   const finance = useTable("finance");
@@ -83,9 +81,9 @@ export function ReportsPage() {
       ]);
     } else {
       downloadCsv(`academy-${kind}-report-${from}.csv`, [
-        ["Type", "Item", "Owner / Position", "Project / Program", "Status", "Priority", "Created", "Due", "Completed", "Overdue"],
+        ["Type", "Item", "Owner / Program", "Project / Program", "Status", "Priority", "Created", "Due", "Completed", "Overdue"],
         ...taskRows.map((t) => ["Task", t.amp_name, t[`_ownerid_value${FV}`], lname(t, "programid") || choiceLabel("taskproject", t.amp_project), choiceLabel("taskstatus", t.amp_taskstatus), choiceLabel("priority", t.amp_priority), t.createdon?.slice(0, 10), t.amp_duedate, t.amp_completedon?.slice(0, 10), isOverdue(t) ? "Yes" : "No"]),
-        ...aIn.map((a) => ["Assignment", a.amp_name, a[`_amp_ownerpositionid_value${FV}`], lname(a, "programid"), status(a), "", a.createdon?.slice(0, 10), a.amp_duedate, a.amp_completedon?.slice(0, 10), status(a) === "Open" && a.amp_duedate < today() ? "Yes" : "No"]),
+        ...aIn.map((a) => ["Assignment", a.amp_name, "", lname(a, "programid"), status(a), "", a.createdon?.slice(0, 10), a.amp_duedate, a.amp_completedon?.slice(0, 10), status(a) === "Open" && a.amp_duedate < today() ? "Yes" : "No"]),
       ]);
     }
   };
@@ -140,7 +138,6 @@ export function ReportsPage() {
             <DataTable rows={aIn} rowKey={(a) => a.amp_assignmentid} onRowClick={(a) => nav(`/programs/${a._amp_programid_value}`)} columns={[
               { key: "name", label: "Assignment", render: (a) => a.amp_name },
               { key: "program", label: "Program", render: (a) => lname(a, "programid") },
-              { key: "pos", label: "Position", render: (a) => a[`_amp_ownerpositionid_value${FV}`] },
               { key: "status", label: "Status", render: (a) => <StatusBadge value={status(a)} /> },
               { key: "due", label: "Due", render: (a) => fmtDate(a.amp_duedate), sortValue: (a) => a.amp_duedate ?? "" },
             ]} empty="No assignments in this period." />
@@ -154,10 +151,7 @@ export function ReportsPage() {
         </Section>
       )}
 
-      {kind === "summary" && !s.isManager && (
-        <MessageBar intent="warning"><MessageBarBody>Management Summary — Restricted. Only the Academy Manager can view this report.</MessageBarBody></MessageBar>
-      )}
-      {kind === "summary" && s.isManager && (() => {
+      {kind === "summary" && (() => {
         const rev = F.reduce((n, x) => n + (Number(x.amp_actualrevenue) || 0), 0);
         const cost = F.reduce((n, x) => n + (Number(x.amp_actualcost) || 0), 0);
         const budget = P.reduce((n, x) => n + (Number(x.amp_preliminarybudget) || 0), 0);

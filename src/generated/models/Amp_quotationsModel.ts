@@ -38,7 +38,6 @@ export interface Amp_quotations extends Amp_quotationsBase {
   amp_awardedname?: string;
   amp_budgetlineidname?: string;
   amp_vendoridname?: string;
-  amp_vendoridyominame?: string;
   createdbyname?: string;
   createdbyyominame: string;
   createdon?: string;

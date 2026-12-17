@@ -1,13 +1,14 @@
 // Generic, schema-driven form for any amp_ table.
 import {
-  Button, Combobox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dropdown, Field as FField,
+  Button, Combobox, Dialog, DialogBody, DialogContent, DialogSurface, DialogTitle, Dropdown, Field as FField,
   Input, Option, Switch, Textarea,
 } from "@fluentui/react-components";
+import { Dismiss24Regular, ErrorCircle20Regular } from "@fluentui/react-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { create, list, q, update, useTable } from "../lib/dv";
 import {
-  bind, choiceLabel, choiceOptions, fields as tableFields, lid, lname, masterCategoryMatches, pk, type AnyTable, type Field, type Rec, type TableName,
+  bind, choiceLabel, choiceOptions, choiceValue, isPersonType, isVenueType, fields as tableFields, lid, lname, masterCategoryMatches, pk, type AnyTable, type Field, type Rec, type TableName,
 } from "../lib/model";
 import { useAction, useStyles } from "./ui";
 
@@ -72,7 +73,7 @@ export function validate(fs: Field[], vals: Record<string, Val>): string | undef
 }
 
 // ---- Lookup inputs ----------------------------------------------------------
-const SEARCHABLE: AnyTable[] = ["systemuser", "account", "contact"];
+const SEARCHABLE: AnyTable[] = ["systemuser", "account"];
 const NAME_COL: Partial<Record<AnyTable, string>> = { systemuser: "fullname", account: "name", contact: "fullname" };
 
 function SearchLookup({ target, value, onChange, disabled }: { target: AnyTable; value: LookupVal | null; onChange: (v: LookupVal | null) => void; disabled?: boolean }) {
@@ -104,25 +105,53 @@ function SearchLookup({ target, value, onChange, disabled }: { target: AnyTable;
   );
 }
 
+const NEW = "__new__";
+
 function ListLookup({ field, value, onChange, disabled, filterRecords }: { field: Field; value: LookupVal | null; onChange: (v: LookupVal | null) => void; disabled?: boolean; filterRecords?: (r: Rec) => boolean }) {
   const target = field.target as TableName;
-  const { data = [] } = useTable(target, { filter: "statecode eq 0" });
+  const { data = [], refetch } = useTable(target, { filter: "statecode eq 0" });
+  const [adding, setAdding] = useState(false);
   const items = data
     .filter((r) => target !== "masterdata" || masterCategoryMatches(field.short, r.amp_category))
+    .filter((r) => target !== "person" || !field.opts.ptype || isPersonType(r, field.opts.ptype))
+    .filter((r) => target !== "venue" || !field.opts.vtype || isVenueType(r, field.opts.vtype))
     .filter((r) => !filterRecords || filterRecords(r))
-    .map((r) => ({ id: r[pk(target)], name: (target === "program" && r.amp_programcode ? `${r.amp_programcode} · ` : "") + (r.amp_name ?? "") }))
+    .map((r) => ({ id: r[pk(target)], name: (target === "program" && r.amp_programcode ? `${r.amp_programcode} · ` : "") + (r.amp_name ?? "") + (target === "person" && r.amp_organization ? ` (${r.amp_organization})` : "") }))
     .sort((a, b) => a.name.localeCompare(b.name));
+  const canAdd = target === "person" || target === "venue";
+  // Quick add: a new person gets the first type the field asks for (e.g. "Sponsor"); a new venue gets the field's venue type.
+  const firstType = (field.opts.ptype ?? "").split("|")[0];
+  const fixed: Rec = target === "person"
+    ? { amp_persontypes: String(choiceValue("persontype", firstType || "Doctor")) }
+    : { amp_venuetype: choiceValue("venuetype", field.opts.vtype || "Venue") };
   return (
-    <Dropdown
-      disabled={disabled}
-      placeholder="Select…"
-      value={value?.name ?? ""}
-      selectedOptions={value ? [value.id] : []}
-      onOptionSelect={(_, d) => onChange(d.optionValue === "" ? null : { id: d.optionValue!, name: d.optionText ?? "" })}
-    >
-      <Option value="" text="—">—</Option>
-      {items.map((i) => <Option key={i.id} value={i.id} text={i.name}>{i.name}</Option>)}
-    </Dropdown>
+    <>
+      <Dropdown
+        disabled={disabled}
+        placeholder="Select…"
+        value={value?.name ?? ""}
+        selectedOptions={value ? [value.id] : []}
+        onOptionSelect={(_, d) => {
+          if (d.optionValue === NEW) { setAdding(true); return; }
+          onChange(d.optionValue === "" ? null : { id: d.optionValue!, name: d.optionText ?? "" });
+        }}
+      >
+        <Option value="" text="—">—</Option>
+        {items.map((i) => <Option key={i.id} value={i.id} text={i.name}>{i.name}</Option>)}
+        {canAdd && <Option value={NEW} text="">{target === "person" ? `＋ Add new ${firstType ? firstType.toLowerCase() : "person"}…` : "＋ Add new venue…"}</Option>}
+      </Dropdown>
+      {adding && (
+        <EntityDialog open title={target === "person" ? `New ${firstType ? firstType.toLowerCase() : "person"}` : "New venue"} table={target}
+          only={target === "person" ? ["name", "title", "organization", "email", "phone", "city"] : ["name", "city", "address", "phone", "email"]}
+          fixed={fixed} onClose={() => setAdding(false)}
+          onSaved={async (r) => {
+            setAdding(false);
+            await refetch();
+            const id = r?.[pk(target)];
+            if (id) onChange({ id, name: r.amp_name ?? "" });
+          }} />
+      )}
+    </>
   );
 }
 
@@ -230,38 +259,68 @@ export function EntityForm(p: EntityFormProps) {
     }, "Saved");
   };
 
+  const field = (f: Field) => (
+    <FField key={f.short} label={f.label} required={!!f.opts.req && f.type !== "bool"} className={f.type === "memo" ? s.full : undefined}>
+      <FieldInput f={f} value={vals[f.short]} disabled={ro(f) || busy} lookupFilter={p.lookupFilters?.[f.short] ? (r) => p.lookupFilters![f.short](r, vals) : undefined}
+        onChange={(nv) => { setVals((o) => ({ ...o, [f.short]: nv })); if (err) setErr(undefined); }} />
+    </FField>
+  );
+  const groups = groupFields(fs);
+  const hasReq = fs.some((f) => f.opts.req && f.type !== "bool");
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <div className={s.formGrid}>
-        {fs.map((f) => (
-          <FField key={f.short} label={f.label} required={!!f.opts.req && f.type !== "bool"} className={f.type === "memo" ? s.full : undefined}>
-            <FieldInput f={f} value={vals[f.short]} disabled={ro(f) || busy} lookupFilter={p.lookupFilters?.[f.short] ? (r) => p.lookupFilters![f.short](r, vals) : undefined}
-              onChange={(nv) => setVals((o) => ({ ...o, [f.short]: nv }))} />
-          </FField>
+    <form className="entity-form" onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); if (p.readOnly !== true) save(); }} noValidate>
+      {groups.length === 1
+        ? <div className={s.formGrid}>{groups[0].fields.map(field)}</div>
+        : groups.map((g) => (
+          <section key={g.title} className="form-group" aria-label={g.title}>
+            <div className="form-group-title">{g.title}</div>
+            <div className={s.formGrid}>{g.fields.map(field)}</div>
+          </section>
         ))}
-      </div>
-      {err && <div style={{ color: "#B10E1C" }}>{err}</div>}
+      {err && <div className="form-error" role="alert"><ErrorCircle20Regular />{err}</div>}
       {p.readOnly !== true && (
-        <div className={s.row}>
-          <Button appearance="primary" disabled={busy || (!!p.record && !dirty)} onClick={save}>{p.submitLabel ?? (p.record ? "Save changes" : "Create")}</Button>
+        <div className="form-actions">
+          <Button appearance="primary" type="submit" disabled={busy || (!!p.record && !dirty)}>{busy ? "Saving…" : p.submitLabel ?? (p.record ? "Save changes" : "Create")}</Button>
           {p.onCancel && <Button onClick={p.onCancel} disabled={busy}>Cancel</Button>}
           {p.footer}
+          {hasReq && <span className="form-req"><b>*</b> Required</span>}
         </div>
       )}
-    </div>
+    </form>
   );
 }
 
+/** Split a long form into titled groups by kind of field; short forms stay one grid. */
+function groupFields(fs: Field[]): { title: string; fields: Field[] }[] {
+  if (fs.length <= 6) return [{ title: "", fields: fs }];
+  const kind = (f: Field) =>
+    f.type === "memo" ? "Notes" : f.type === "bool" ? "Options" : f.type === "date" || f.type === "dt" ? "Dates" : f.type === "money" || f.type === "dec" || f.type === "int" ? "Amounts and numbers" : "Details";
+  const order = ["Details", "Dates", "Amounts and numbers", "Options", "Notes"];
+  const m = new Map<string, Field[]>();
+  for (const f of fs) { const k = kind(f); m.set(k, [...(m.get(k) ?? []), f]); }
+  // Fold a group of one field into Details so the form does not get a heading per field.
+  // A single switch sits best next to the dates (e.g. Follow-up date + Follow-up completed).
+  const one = m.get("Options");
+  if (one?.length === 1 && m.has("Dates")) { m.get("Dates")!.push(...one); m.delete("Options"); }
+  for (const k of ["Dates", "Amounts and numbers", "Options"]) {
+    const g = m.get(k);
+    if (g && g.length === 1 && m.has("Details")) { m.get("Details")!.push(...g); m.delete(k); }
+  }
+  const out = order.filter((k) => m.has(k)).map((k) => ({ title: k, fields: m.get(k)! }));
+  return out.length > 1 ? out : [{ title: "", fields: fs }];
+}
+
 export function EntityDialog({ open, title, onClose, ...p }: EntityFormProps & { open: boolean; title: string; onClose: () => void }) {
+  const n = useFormFields(p.table, p.only, p.hide).length;
   return (
     <Dialog open={open} onOpenChange={(_, d) => !d.open && onClose()}>
-      <DialogSurface style={{ maxWidth: 820, width: "95vw" }}>
+      <DialogSurface className="entity-dialog" style={{ maxWidth: n <= 4 ? 560 : 860, width: "95vw" }}>
         <DialogBody>
-          <DialogTitle>{title}</DialogTitle>
+          <DialogTitle action={<Button appearance="subtle" aria-label="Close" icon={<Dismiss24Regular />} onClick={onClose} />}>{title}</DialogTitle>
           <DialogContent>
             {open && <EntityForm {...p} onCancel={onClose} onSaved={(r) => { p.onSaved?.(r); onClose(); }} />}
           </DialogContent>
-          <DialogActions />
         </DialogBody>
       </DialogSurface>
     </Dialog>

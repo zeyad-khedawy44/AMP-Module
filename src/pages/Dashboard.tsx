@@ -2,7 +2,6 @@ import { Button, Text, tokens } from "@fluentui/react-components";
 import { useNavigate } from "react-router-dom";
 import { DataTable } from "../components/DataTable";
 import { Empty, Loading, Meter, PageHeader, Section, Stat, StatusBadge, fmtDate, fmtDateTime, useStyles } from "../components/ui";
-import { POS } from "../lib/config";
 import { useTable } from "../lib/dv";
 import { programLabel } from "../lib/hooks";
 import { choiceLabel, lname, type Rec } from "../lib/model";
@@ -33,7 +32,8 @@ export function DashboardPage() {
     status(p) === "On Hold" || (p.amp_enddate && p.amp_enddate < td) || overdueA.some((a) => a._amp_programid_value === p.amp_programid));
   const overdueT = T.filter(isOverdue);
   const blocked = T.filter((t) => t.amp_blocked && choiceLabel("taskstatus", t.amp_taskstatus) !== "Completed");
-  const approvals = openA.filter((a) => a[`_amp_ownerpositionid_value${FV}`] === POS.AM);
+  // Decisions waiting on management: Greenlight, launch Go / No-Go and final closure.
+  const approvals = openA.filter((a) => ["s1:greenlight", "s4:go", "s8:closure"].includes(String(a.amp_sourcetable)));
 
   // KPIs
   const programCompletion = P.length ? P.reduce((n, p) => n + (Number(p.amp_overallprogress) || 0), 0) / P.length : 0;
@@ -58,7 +58,7 @@ export function DashboardPage() {
 
   const attention = [
     ...P.filter((p) => status(p) === "On Hold").map((p) => ({ key: "p" + p.amp_programid, text: `${programLabel(p)} is On Hold`, to: `/programs/${p.amp_programid}` })),
-    ...overdueA.map((a) => ({ key: "a" + a.amp_assignmentid, text: `Overdue: ${a.amp_name} (${a[`_amp_ownerpositionid_value${FV}`] ?? ""}, due ${fmtDate(a.amp_duedate)})`, to: `/programs/${a._amp_programid_value}` })),
+    ...overdueA.map((a) => ({ key: "a" + a.amp_assignmentid, text: `Overdue: ${a.amp_name} (${lname(a, "programid")}, due ${fmtDate(a.amp_duedate)})`, to: `/programs/${a._amp_programid_value}` })),
     ...overdueT.map((t) => ({ key: "t" + t.amp_taskid, text: `Overdue task: ${t.amp_name} (${t[`_ownerid_value${FV}`] ?? ""})`, to: "/tasks" })),
   ];
   const recent = [
@@ -72,7 +72,7 @@ export function DashboardPage() {
         <Button onClick={() => nav("/programs?new=1")}>New program</Button>
         <Button onClick={() => nav("/tasks?new=1")}>New task</Button>
         <Button onClick={() => nav("/reports")}>Reports</Button>
-        <Button onClick={() => nav("/admin")}>Administration</Button>
+        <Button onClick={() => nav("/admin")}>Master data</Button>
       </>} />
       <div className={s.grid}>
         <Stat label="Active Programs" value={active.length} />

@@ -1,6 +1,6 @@
 // Data model definition, kept identical to the script that created the Dataverse tables.
 export type ColType = "text" | "memo" | "int" | "dec" | "money" | "date" | "dt" | "bool" | "choice" | "mchoice" | "lookup" | "auto" | "file";
-export interface ColOpts { req?: boolean; len?: number; fmt?: string; min?: number; max?: number; def?: boolean; set?: string; target?: string; parental?: boolean; format?: string }
+export interface ColOpts { req?: boolean; len?: number; fmt?: string; min?: number; max?: number; def?: boolean; set?: string; target?: string; parental?: boolean; format?: string; ptype?: string /* person lookups: app-only filter by Person Type ("A|B") */; vtype?: string /* venue lookups: app-only filter by Venue Type */ }
 export type Col = [string, string, ColType, ColOpts?] | [string, string, ColType];
 export interface TableDef { name: string; display: string; plural: string; desc: string; primary: [string, number, boolean?] | [string, number]; cols: Col[]; keys?: [string, string, string[]][]; audit?: boolean; oneToOne?: boolean }
 
@@ -35,6 +35,7 @@ export const choices: Record<string, string[]> = {
   severity: ["Low", "Medium", "High", "Critical"],
   visitstatus: ["Upcoming", "In Progress", "Completed", "Cancelled"],
   visittype: ["Physical Location", "Online Meeting", "Phone Call", "Event", "Email"],
+  deliverymode: ["On site", "Hybrid", "Remote"], // Academy: how a program is delivered (replaces the venue, decision 2026-12-16)
   instructorlevel: ["Senior", "Consultant", "Specialist", "Associate"],
   source: ["External", "Internal"],
   workschedule: ["Project Based", "Part Time", "Full Time", "Hourly"],
@@ -58,11 +59,15 @@ export const choices: Record<string, string[]> = {
   gatemode: ["Sequential", "Prerequisites"],
   partnersharetype: ["Percentage", "Fixed amount"],
   country: ["Egypt", "KSA"],
+  clienttype: ["Acquisition", "Retention"], // Board: new client to win vs existing client to keep
   certificaterule: ["Survey only", "Survey + entry scan"],
   facultyrole: ["Instructor", "Speaker", "Chair", "Moderator", "Panelist", "Board member"],
   confirmationstatus: ["Invited", "In discussion", "Confirmed", "Declined"],
   activityoutcome: ["Follow-up", "Yes", "No"],
-  relationshiptype: ["Partner organization", "Sponsor", "Vendor", "Venue"],
+  // People and venues (decision 2026-12-16): one person table for everyone, typed; one venue table for venues and hotels
+  // Guests and the organising team are not people master data: they are entered per conference (amp_guest, decision 2026-12-16)
+  persontype: ["Instructor", "Speaker", "Board member", "Chair / Moderator", "Partner", "Doctor", "Sponsor", "Vendor", "Venue contact"],
+  venuetype: ["Venue", "Hotel", "Hotel and venue"],
   permittype: ["Accreditation", "Licence"],
   permitstatus: ["Not started", "Submitted", "Paid", "Obtained", "Rejected"], // TODO(BIZ) F6/F7: confirm the status chain
   sponsorshipsource: ["Earlier events", "New"],
@@ -95,14 +100,14 @@ export const choiceDisplay: Record<string, string> = {
   availability: "Availability", department: "Department", module: "Module", theme: "Theme", masterdatacategory: "Master Data Category",
   tasktype: "Task Type", selectionstatus: "Selection Status", incidentstatus: "Incident Status", actionstatus: "Action Status",
   sessionstatus: "Session Status", notificationtype: "Notification Type",
-  entity: "Entity", gatemode: "Gate Mode", partnersharetype: "Partner Share Type", country: "Country", certificaterule: "Certificate Rule",
-  facultyrole: "Faculty Role", confirmationstatus: "Confirmation Status", activityoutcome: "Activity Outcome", relationshiptype: "Relationship Type",
+  entity: "Entity", gatemode: "Gate Mode", partnersharetype: "Partner Share Type", clienttype: "Client Type", country: "Country", certificaterule: "Certificate Rule",
+  facultyrole: "Faculty Role", confirmationstatus: "Confirmation Status", activityoutcome: "Activity Outcome", persontype: "Person Type", venuetype: "Venue Type",
   permittype: "Permit Type", permitstatus: "Permit Status", sponsorshipsource: "Sponsorship Source", sponsorshipstatus: "Sponsorship Status",
   venueoptionstatus: "Venue Option Status", combinedrule: "Combined Booking Rule", registrationsource: "Registration Source",
   registrationpaymentstatus: "Registration Payment Status", surveystatus: "Survey Status", itemtype: "Registration Item Type",
   scanpoint: "Scan Point", scanresult: "Scan Result", linestatus: "Budget Line Status", linepaymentstatus: "Budget Line Payment Status",
   paymentdirection: "Payment Direction", paymenttype: "Payment Type", paymentrecordstatus: "Payment Status", guestrole: "Guest Role",
-  ticketstatus: "Ticket Status",
+  ticketstatus: "Ticket Status", deliverymode: "Delivery Mode",
 };
 
 const R: ColOpts = { req: true };
@@ -130,7 +135,6 @@ export const tables: TableDef[] = [
       ["demandevidence", "Demand Evidence", "memo", R],
       ["priority", "Request Priority", "choice", { set: "priority" }],
       ["programownerid", "Program Owner", "lookup", { target: "systemuser" }],
-      ["ownerpositionid", "Owner Position", "lookup", { target: "@position" }],
       ["programstatus", "Program Status", "choice", { set: "programstatus" }],
       ["currentstageid", "Current Stage", "lookup", { target: "@stagedefinition" }],
       ["overallprogress", "Overall Progress %", "dec", { min: 0, max: 100 }],
@@ -205,27 +209,6 @@ export const tables: TableDef[] = [
       // Denormalised copy of the prerequisite N:N (sequences, e.g. "6,8") so the code app can read it without $expand
       ["prerequisites", "Prerequisite Sequences", "text", { len: 100 }],
     ] },
-  { name: "position", display: "Position", plural: "Positions", desc: "Positions with description, visible modules and core actions (Position Rules)", primary: ["Position Name", 200, true],
-    keys: [["positionname_key", "Position Name", ["name"]]],
-    cols: [
-      ["description", "Description", "memo"],
-      ["visiblemodules", "Visible Modules", "mchoice", { set: "module" }],
-      ["coreactions", "Core Actions", "memo"],
-      ["cancreateprogram", "Can Create Program", "bool"],
-      ["isoperations", "Is Operations Position", "bool"],
-      ["ismanager", "Is Academy Manager", "bool"],
-      ["teamid", "Owner Team", "lookup", { target: "team" }],
-      ["hasoverride", "Has Override", "bool"],
-      ENT,
-    ] },
-  { name: "employeeposition", display: "Employee Position", plural: "Employee Positions", desc: "Primary and additional Positions per employee", primary: ["Name", 200],
-    keys: [["userposition_key", "Employee and Position", ["userid", "positionid"]]],
-    cols: [
-      ["userid", "Employee", "lookup", { target: "systemuser", req: true }],
-      ["positionid", "Position", "lookup", { target: "@position", req: true }],
-      ["isprimary", "Is Primary", "bool"],
-      ["isactive", "Active", "bool", { def: true }],
-    ] },
   { name: "employeeprofile", display: "Employee Profile", plural: "Employee Profiles", desc: "Employee ID, department, job title, default view, theme", primary: ["Name", 200],
     keys: [["profileuser_key", "Employee", ["userid"]], ["employeenumber_key", "Employee ID", ["employeenumber"]]],
     cols: [
@@ -257,21 +240,41 @@ export const tables: TableDef[] = [
       ["locked", "Locked", "bool"],
       ["releasedon", "Released On", "dt"],
     ]) },
-  { name: "instructor", display: "Instructor", plural: "Instructors", desc: "Instructor directory", primary: ["Full Name", 200, true],
-    keys: [["instructorname_key", "Full Name", ["name"]]],
+  { name: "person", display: "Person", plural: "People", desc: "Everyone the Academy and Conference work with: instructors, speakers, board, partners, sponsors, vendors, venue contacts, guests", primary: ["Full Name", 200, true],
     cols: [
+      ["persontypes", "Person Types", "mchoice", { set: "persontype", req: true }],
+      ["title", "Title", "text", { len: 100 }],
+      ["organization", "Company / Organization", "text", { len: 200 }],
       ["email", "Email", "text", { len: 200, fmt: "Email" }],
       ["phone", "Phone", "text", { len: 50, fmt: "Phone" }],
       ["specialtyid", "Specialty", "lookup", { target: "@masterdata" }],
+      ["country", "Country", "choice", { set: "country" }],
+      ["city", "City", "text", { len: 100 }],
+      ["vendorcategoryid", "Vendor Category", "lookup", { target: "@masterdata" }],
       ["level", "Level", "choice", { set: "instructorlevel" }],
       ["source", "Source", "choice", { set: "source" }],
       ["workschedule", "Work Schedule", "choice", { set: "workschedule" }],
       ["availability", "Availability", "choice", { set: "availability" }],
       ["regionid", "Region", "lookup", { target: "@masterdata" }],
-      ["userid", "Linked User", "lookup", { target: "systemuser" }],
+      ["linkedin", "LinkedIn Profile", "text", url()], // external link (replaced the Linked User lookup, 2026-12-16)
       ["notes", "Notes", "memo"],
-      ["title", "Title", "text", { len: 100 }],
-      ["organization", "Organization", "text", { len: 200 }],
+    ] },
+  { name: "venue", display: "Venue", plural: "Venues", desc: "Venues and hotels used by Academy and Conference", primary: ["Name", 200, true],
+    cols: [
+      ["venuetype", "Venue Type", "choice", { set: "venuetype", req: true }],
+      ["country", "Country", "choice", { set: "country" }],
+      ["city", "City", "text", { len: 100 }],
+      ["address", "Address", "text", { len: 300 }],
+      ["contactpersonid", "Contact Person", "lookup", { target: "@person", ptype: "Venue contact" }],
+      ["phone", "Phone", "text", { len: 50, fmt: "Phone" }],
+      ["email", "Email", "text", { len: 200, fmt: "Email" }],
+      ["hallwidth", "Hall Width (m)", "dec", { min: 0, max: 10000 }],
+      ["halldepth", "Hall Depth (m)", "dec", { min: 0, max: 10000 }],
+      ["expowidth", "Exhibition Width (m)", "dec", { min: 0, max: 10000 }],
+      ["expodepth", "Exhibition Depth (m)", "dec", { min: 0, max: 10000 }],
+      ["sockets", "Power Socket Positions", "memo"],
+      ["powernotes", "Power Socket Notes", "memo"],
+      ["notes", "Notes", "memo"],
     ] },
   { name: "instructorsetup", display: "Instructor Setup", plural: "Instructor Setups", audit: true, desc: "Stage 3 engagement, fee, contract, onboarding", primary: ["Name", 200], oneToOne: true,
     cols: stageRec([
@@ -290,9 +293,9 @@ export const tables: TableDef[] = [
       ["comment", "Comment", "memo"],
     ]) },
   { name: "programinstructor", display: "Program Instructor", plural: "Program Instructors", desc: "Shortlisted / evaluated / selected instructors per program", primary: ["Name", 200],
-    keys: [["programinstructor_key", "Program and Instructor", ["programid", "instructorid"]]],
+    keys: [["programperson_key", "Program and Person", ["programid", "personid"]]],
     cols: [PROG,
-      ["instructorid", "Instructor", "lookup", { target: "@instructor", req: true }],
+      ["personid", "Person", "lookup", { target: "@person", req: true, ptype: "Instructor|Speaker|Board member|Chair / Moderator" }],
       ["selectionstatus", "Selection Status", "choice", { set: "selectionstatus" }],
       ["evaluation", "Evaluation Notes", "memo"],
       // ---- Conference extension (CLAUDE.md §6.4: "Program faculty") ----
@@ -354,7 +357,6 @@ export const tables: TableDef[] = [
     keys: [["programlane_key", "Program and Lane", ["programid", "lane"]]],
     cols: [PROG,
       ["lane", "Lane", "choice", { set: "operationallane", req: true }],
-      ["ownerpositionid", "Owner Position", "lookup", { target: "@position" }],
       ["activitystatus", "Activity Status", "choice", { set: "activitystatus" }],
       ["progress", "Progress %", "int", { min: 0, max: 100 }],
       ["comment", "Comment", "memo"],
@@ -363,7 +365,8 @@ export const tables: TableDef[] = [
       ["instructortype", "Instructor Type", "choice", { set: "source" }],
       ["fee", "Fee", "money"],
       ["agenda", "Agenda", "memo"],
-      ["venueid", "Venue", "lookup", { target: "@masterdata" }],
+      ["venueid", "Venue", "lookup", { target: "@venue" }], // no longer used by the Academy (deliverymode instead)
+      ["deliverymode", "Delivery Mode", "choice", { set: "deliverymode" }],
       ["materials", "Materials", "memo"],
       ["budget", "Budget", "money"],
       ["attendeetype", "Attendee Type", "choice", { set: "route" }],
@@ -371,15 +374,16 @@ export const tables: TableDef[] = [
       ["paymentmethodid", "Payment Method", "lookup", { target: "@masterdata" }],
       ["expectedcount", "Expected Count", "int", { min: 0 }],
       ["attendeelist", "Attendee List", "text", url()],
-      ["sponsorid", "Sponsor", "lookup", { target: "@masterdata" }],
+      ["sponsorid", "Sponsor", "lookup", { target: "@person", ptype: "Sponsor" }],
       ["amount", "Sponsorship Amount", "money"],
       ["supervisorapproved", "Supervisor Approved", "bool"],
     ] },
-  { name: "visit", display: "Visit / Interaction", plural: "Visits / Interactions", desc: "Visits and logged interactions", primary: ["Purpose / Objective", 300, true],
+  { name: "visit", display: "Activity", plural: "Activities", desc: "Central activity log: visits, calls, meetings and follow-ups on every stage of Academy and Conference", primary: ["Activity Objective/Outcome", 300, true],
     cols: [
-      ["contactid", "Contact", "lookup", { target: "contact", req: true }],
+      ["personid", "Person", "lookup", { target: "@person" }],
       ["programid", "Program", "lookup", { target: "@program" }],
-      ["activityid", "Operational Activity", "lookup", { target: "@operationalactivity", req: true }],
+      ["programstageid", "Stage", "lookup", { target: "@programstage" }],
+      ["activityid", "Operational Activity", "lookup", { target: "@operationalactivity" }],
       ["visitdate", "Visit Date", "dt", R],
       ["visitstatus", "Visit Status", "choice", { set: "visitstatus" }],
       ["visittype", "Visit Type", "choice", { set: "visittype" }],
@@ -397,6 +401,12 @@ export const tables: TableDef[] = [
       ["sponsorshipid", "Sponsorship", "lookup", { target: "@sponsorship" }],
       ["venueoptionid", "Venue Option", "lookup", { target: "@venueoption" }],
       ["amount", "Amount", "money"],
+      // ---- Central activity log (decision 2026-12-16): anything else an activity can be about ----
+      ["venueid", "Venue", "lookup", { target: "@venue" }],
+      ["workshopid", "Workshop", "lookup", { target: "@workshop" }],
+      ["permitid", "Permit", "lookup", { target: "@permit" }],
+      ["budgetlineid", "Budget Line", "lookup", { target: "@budgetline" }],
+      ["guestid", "Guest", "lookup", { target: "@guest" }],
     ] },
   { name: "readiness", display: "Readiness", plural: "Readiness Records", audit: true, desc: "Stage 5a 8-item checklist and readiness decision", primary: ["Name", 200], oneToOne: true,
     cols: stageRec([
@@ -426,8 +436,9 @@ export const tables: TableDef[] = [
     cols: [PROG,
       ["start", "Start", "dt"],
       ["end", "End", "dt"],
-      ["venueid", "Venue", "lookup", { target: "@masterdata" }],
-      ["instructorid", "Instructor", "lookup", { target: "@instructor" }],
+      ["venueid", "Venue", "lookup", { target: "@venue" }], // no longer used by the Academy (deliverymode instead)
+      ["deliverymode", "Delivery Mode", "choice", { set: "deliverymode" }],
+      ["personid", "Instructor / Speaker", "lookup", { target: "@person", ptype: "Instructor|Speaker|Board member|Chair / Moderator" }],
       ["sessionstatus", "Session Status", "choice", { set: "sessionstatus" }],
       ["attendance", "Attendance", "int", { min: 0 }],
       // ---- Conference extension (CLAUDE.md §6.5) ----
@@ -441,7 +452,6 @@ export const tables: TableDef[] = [
     cols: [PROG,
       ["category", "Category", "choice", { set: "incidentcategory" }],
       ["severity", "Severity", "choice", { set: "severity" }],
-      ["ownerpositionid", "Owner Position", "lookup", { target: "@position" }],
       ["duedate", "Due Date", "date"],
       ["incidentstatus", "Incident Status", "choice", { set: "incidentstatus" }],
       ["resolution", "Resolution", "memo"],
@@ -487,9 +497,8 @@ export const tables: TableDef[] = [
       ["openactions", "Open Actions", "int", { min: 0 }],
       ["comment", "Comment", "memo"],
     ]) },
-  { name: "improvementaction", display: "Improvement Action", plural: "Improvement Actions", desc: "Improvement actions assigned to Positions", primary: ["Improvement Action", 500, true],
+  { name: "improvementaction", display: "Improvement Action", plural: "Improvement Actions", desc: "Improvement actions of a program", primary: ["Improvement Action", 500, true],
     cols: [PROG,
-      ["ownerpositionid", "Owner Position", "lookup", { target: "@position", req: true }],
       ["duedate", "Due Date", "date", R],
       ["actionstatus", "Action Status", "choice", { set: "actionstatus" }],
     ] },
@@ -507,7 +516,6 @@ export const tables: TableDef[] = [
       ["programid", "Program", "lookup", { target: "@program" }],
       ["stagedefinitionid", "Stage", "lookup", { target: "@stagedefinition" }],
       ["assignmentid", "Assignment", "lookup", { target: "@assignment" }],
-      ["positionid", "Position Context", "lookup", { target: "@position" }],
       ["tasktype", "Task Type", "choice", { set: "tasktype" }],
       ["category", "Category", "choice", { set: "taskcategory" }],
       ["deliverabletype", "Deliverable Type", "choice", { set: "deliverabletype" }],
@@ -526,11 +534,10 @@ export const tables: TableDef[] = [
       ["completedon", "Completed On", "dt"],
       ENT,
     ] },
-  { name: "assignment", display: "Assignment", plural: "Assignments", desc: "Workflow work item routed to a Position", primary: ["Action", 300, true],
+  { name: "assignment", display: "Assignment", plural: "Assignments", desc: "Workflow work item opened on a program stage", primary: ["Action", 300, true],
     cols: [PROG,
       ["stagedefinitionid", "Stage", "lookup", { target: "@stagedefinition", req: true }],
       ["activityid", "Operational Activity", "lookup", { target: "@operationalactivity" }],
-      ["ownerpositionid", "Owner Position", "lookup", { target: "@position", req: true }],
       ["assigneduserid", "Assigned User", "lookup", { target: "systemuser" }],
       ["duedate", "Due Date", "date", R],
       ["assignmentstatus", "Assignment Status", "choice", { set: "assignmentstatus" }],
@@ -550,7 +557,7 @@ export const tables: TableDef[] = [
       // ---- Conference extension (CLAUDE.md §6.7) ----
       ["partnerid", "Partner", "lookup", { target: "@partner" }],
       ["sponsorshipid", "Sponsorship", "lookup", { target: "@sponsorship" }],
-      ["vendorid", "Vendor", "lookup", { target: "account" }],
+      ["vendorid", "Vendor", "lookup", { target: "@person", ptype: "Vendor" }],
       ["paymentid", "Payment", "lookup", { target: "@payment" }],
       ["budgetlineid", "Budget Line", "lookup", { target: "@budgetline" }],
       ["permitid", "Permit", "lookup", { target: "@permit" }],
@@ -576,9 +583,9 @@ export const tables: TableDef[] = [
   // ======== Conference extension: new shared tables (CLAUDE.md §7). Entity-neutral names. ========
   { name: "partner", display: "Partner", plural: "Partners", desc: "Potential clients: individual doctor, board, society, association, university", primary: ["Name", 200, true],
     cols: [
+      ["clienttype", "Client Type", "choice", { set: "clienttype" }],
       ["partnertypeid", "Partner Type", "lookup", { target: "@masterdata" }],
-      ["contactid", "Doctor", "lookup", { target: "contact" }],
-      ["accountid", "Organization", "lookup", { target: "account" }],
+      ["personid", "Doctor / Contact Person", "lookup", { target: "@person", ptype: "Partner|Doctor|Board member" }],
       ["specialtyid", "Specialty", "lookup", { target: "@masterdata" }],
       ["country", "Country", "choice", { set: "country" }],
       ["city", "City", "text", { len: 100 }],
@@ -632,9 +639,9 @@ export const tables: TableDef[] = [
       ["quantityavailable", "Quantity Available", "int", { min: 0 }],
     ] },
   { name: "sponsorship", display: "Sponsorship", plural: "Sponsorships", desc: "A sponsor company for one program", primary: ["Name", 300],
-    keys: [["programsponsor_key", "Program and Sponsor", ["programid", "accountid"]]],
+    keys: [["programsponsorperson_key", "Program and Sponsor", ["programid", "sponsorid"]]],
     cols: [PROG,
-      ["accountid", "Sponsor", "lookup", { target: "account", req: true }],
+      ["sponsorid", "Sponsor", "lookup", { target: "@person", req: true, ptype: "Sponsor" }],
       ["source", "Source", "choice", { set: "sponsorshipsource" }],
       ["sponsorshipstatus", "Sponsorship Status", "choice", { set: "sponsorshipstatus" }],
       ["sponsorpackageid", "Package", "lookup", { target: "@sponsorpackage" }],
@@ -649,8 +656,8 @@ export const tables: TableDef[] = [
     ] },
   { name: "venueoption", display: "Venue Option", plural: "Venue Options", desc: "Venues considered for a program, with dimensions", primary: ["Name", 300],
     cols: [PROG,
-      ["accountid", "Venue", "lookup", { target: "account" }],
-      ["contactid", "Contact Person", "lookup", { target: "contact" }],
+      ["venueid", "Venue", "lookup", { target: "@venue" }],
+      ["contactpersonid", "Contact Person", "lookup", { target: "@person", ptype: "Venue contact" }],
       ["price", "Price", "money"],
       ["hallwidth", "Hall Width (m)", "dec", { min: 0, max: 10000 }],
       ["halldepth", "Hall Depth (m)", "dec", { min: 0, max: 10000 }],
@@ -670,9 +677,8 @@ export const tables: TableDef[] = [
       ["combinedrule", "Combined-booking Rule", "choice", { set: "combinedrule" }],
     ] },
   { name: "registration", display: "Registration", plural: "Registrations", desc: "One per attendee per program", primary: ["Name", 300, true],
-    keys: [["programcontact_key", "Program and Person", ["programid", "contactid"]], ["qrtoken_key", "QR Token", ["qrtoken"]]],
+    keys: [["programemail_key", "Program and Email", ["programid", "email"]], ["qrtoken_key", "QR Token", ["qrtoken"]]],
     cols: [PROG,
-      ["contactid", "Person", "lookup", { target: "contact" }],
       ["email", "Email", "text", { len: 200, fmt: "Email", req: true }],
       ["phone", "Phone", "text", { len: 50, fmt: "Phone" }],
       ["categoryid", "Category", "lookup", { target: "@masterdata" }],
@@ -722,9 +728,11 @@ export const tables: TableDef[] = [
       ["responselink", "Response Link", "text", url()],
       ["comments", "Comments", "memo"],
     ] },
-  { name: "guest", display: "Guest", plural: "Guests", desc: "External guests needing travel and accommodation", primary: ["Name", 300, true],
+  { name: "guest", display: "Guest", plural: "Guests", desc: "Guests and organising team of one conference, with travel and accommodation (entered per conference)", primary: ["Name", 300, true],
     cols: [PROG,
-      ["contactid", "Person", "lookup", { target: "contact" }],
+      ["personid", "Person", "lookup", { target: "@person" }], // optional: only when the guest is already in People (e.g. a speaker)
+      ["email", "Email", "text", { len: 200, fmt: "Email" }],
+      ["phone", "Phone", "text", { len: 50, fmt: "Phone" }],
       ["role", "Role", "choice", { set: "guestrole" }],
       ["from", "Travelling From", "text", { len: 200 }],
       ["arrival", "Arrival", "date"],
@@ -732,7 +740,7 @@ export const tables: TableDef[] = [
       ["transportdetails", "Transport and Ticket", "text", { len: 500 }],
       ["transporttypeid", "Transport Type", "lookup", { target: "@masterdata" }],
       ["ticketstatus", "Ticket Status", "choice", { set: "ticketstatus" }],
-      ["hotelid", "Hotel", "lookup", { target: "account" }],
+      ["hotelid", "Hotel", "lookup", { target: "@venue", vtype: "Hotel" }],
       ["roomtypeid", "Room Type", "lookup", { target: "@masterdata" }],
       ["nights", "Nights", "int", { min: 0 }],
     ] },
@@ -741,7 +749,7 @@ export const tables: TableDef[] = [
       ["workshopid", "Workshop", "lookup", { target: "@workshop" }],
       ["costcategoryid", "Cost Category", "lookup", { target: "@masterdata" }],
       ["producttypeid", "Product Type", "lookup", { target: "@masterdata" }],
-      ["vendorid", "Vendor", "lookup", { target: "account" }],
+      ["vendorid", "Vendor", "lookup", { target: "@person", ptype: "Vendor" }],
       ["quantity", "Quantity", "dec", { min: 0, max: 100000000 }],
       ["unitprice", "Unit Price", "money"],
       ["budgetamount", "Budgeted Amount", "money"],
@@ -756,7 +764,7 @@ export const tables: TableDef[] = [
   { name: "quotation", display: "Quotation", plural: "Quotations", desc: "Vendor offers compared before a budget line is awarded", primary: ["Name", 300],
     cols: [
       ["budgetlineid", "Budget Line", "lookup", { target: "@budgetline", parental: true, req: true }],
-      ["vendorid", "Vendor", "lookup", { target: "account" }],
+      ["vendorid", "Vendor", "lookup", { target: "@person", ptype: "Vendor" }],
       ["amount", "Amount", "money"],
       ["validuntil", "Valid Until", "date"],
       ["awarded", "Awarded", "bool"],
@@ -778,14 +786,9 @@ export const tables: TableDef[] = [
     ] },
 ];
 
-/** Columns added to standard tables (CLAUDE.md §6.10). */
-export const standardExtensions: { table: "account" | "contact"; cols: Col[] }[] = [
-  { table: "account", cols: [
-    ["relationshiptypes", "Relationship Types", "mchoice", { set: "relationshiptype" }],
-    ["vendorcategoryid", "Vendor Category", "lookup", { target: "@masterdata" }],
-    ["powernotes", "Power Socket Notes", "memo"],
-  ] },
-];
+/** Columns added to standard tables. None: the app keeps its own tables and does not extend shared standard tables
+ *  such as Account or Contact (decision 2026-12-16; the earlier Account columns were removed). */
+export const standardExtensions: { table: "account" | "contact"; cols: Col[] }[] = [];
 
 /** N:N relationships (CLAUDE.md §6.2). */
 export const manyToMany: { name: string; table1: string; table2: string }[] = [

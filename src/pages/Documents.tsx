@@ -3,13 +3,14 @@ import { Add24Regular, Delete24Regular, Open16Regular } from "@fluentui/react-ic
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { DataTable } from "../components/DataTable";
+import { emptyText, useFilters } from "../components/FilterPane";
 import { EntityDialog } from "../components/EntityForm";
 import { Confirm, Loading, PageHeader, Section, Stat, fmtDate, useAction, useStyles } from "../components/ui";
 import { remove, useTable } from "../lib/dv";
 import { programLabel, useRefreshAll } from "../lib/hooks";
 import { choiceLabel, choiceOptions, lid, lname, v, type Rec } from "../lib/model";
 import { usePrograms } from "../lib/hooks";
-import { ofEntity, useEntity, useIsManager } from "../lib/entity";
+import { useEntity } from "../lib/entity";
 import { entityOf } from "../lib/model";
 
 // Only list operational activities of the program chosen in the form.
@@ -26,21 +27,19 @@ export function DocumentsPage() {
   const stagesAll = useTable("stagedefinition", { filter: "statecode eq 0" });
   const stages = { ...stagesAll, data: (stagesAll.data ?? []).filter((d) => entityOf(d) === entity) };
   const progIds = useMemo(() => new Set((programs.data ?? []).map((p) => p.amp_programid)), [programs.data]);
-  const [programId, setProgramId] = useState("");
-  const [stageId, setStageId] = useState("");
-  const [type, setType] = useState<number | null>(null);
-  const [search, setSearch] = useState("");
   const [adding, setAdding] = useState(params.get("new") === "1");
   const [edit, setEdit] = useState<Rec | null>(null);
   const [del, setDel] = useState<Rec | null>(null);
 
-  const rows = useMemo(() => (docs.data ?? [])
-    .filter((d) => progIds.has(lid(d, "programid")!))
-    .filter((d) => !programId || lid(d, "programid") === programId)
-    .filter((d) => !stageId || lid(d, "stagedefinitionid") === stageId)
-    .filter((d) => type == null || d.amp_documenttype === type)
-    .filter((d) => !search || JSON.stringify([d.amp_name, d.amp_notes]).toLowerCase().includes(search.toLowerCase())), [docs.data, programId, stageId, type, search, progIds]);
-  const sortedStages = [...(stages.data ?? [])].sort((a, b) => v(a, "sequence") - v(b, "sequence"));
+  const mine = useMemo(() => (docs.data ?? []).filter((d) => progIds.has(lid(d, "programid")!)), [docs.data, progIds]);
+  const filters = useFilters<Rec>(`documents:${entity}`, mine, [
+    { key: "program", label: "Program", value: (r) => lname(r, "programid") },
+    { key: "stage", label: "Stage", value: (r) => lname(r, "stagedefinitionid") },
+    { key: "type", label: "Type", value: (r) => choiceLabel("documenttype", r.amp_documenttype) },
+    { key: "link", label: "Link", value: (r) => (r.amp_url ? "Has link" : "No link") },
+    { key: "added", label: "Added", kind: "date", value: (r) => r.createdon },
+  ], (r) => [r.amp_name, r.amp_notes, lname(r, "programid")].join(" "), { placeholder: "Search document name or notes" });
+  const rows = filters.rows;
   const noPrograms = !programs.isLoading && (programs.data ?? []).length === 0;
   const closeAdd = () => { setAdding(false); if (params.get("new")) { params.delete("new"); setParams(params, { replace: true }); } };
   const ONLY = ["programid", "stagedefinitionid", "activityid", "documenttype", "name", "url", "notes"];
@@ -55,26 +54,10 @@ export function DocumentsPage() {
         <Stat label="Programs with documents" value={new Set((docs.data ?? []).map((d) => lid(d, "programid"))).size} />
         <Stat label="Added this month" value={(docs.data ?? []).filter((d) => String(d.createdon ?? "").slice(0, 7) === new Date().toISOString().slice(0, 7)).length} />
       </div>
-      <Section title="Document records" actions={<>
-        <Input placeholder="Search" value={search} onChange={(_, d) => setSearch(d.value)} />
-        <Dropdown value={programId ? programLabel(programs.data?.find((p) => p.amp_programid === programId)) : "All programs"} selectedOptions={[programId]}
-          onOptionSelect={(_, d) => setProgramId(d.optionValue ?? "")}>
-          <Option value="">All programs</Option>
-          {(programs.data ?? []).map((p) => <Option key={p.amp_programid} value={p.amp_programid} text={programLabel(p)}>{programLabel(p)}</Option>)}
-        </Dropdown>
-        <Dropdown value={stageId ? sortedStages.find((x) => x.amp_stagedefinitionid === stageId)?.amp_name : "All stages"} selectedOptions={[stageId]}
-          onOptionSelect={(_, d) => setStageId(d.optionValue ?? "")}>
-          <Option value="">All stages</Option>
-          {sortedStages.map((x) => <Option key={x.amp_stagedefinitionid} value={x.amp_stagedefinitionid} text={x.amp_name}>{`${x.amp_sequence}. ${x.amp_name}`}</Option>)}
-        </Dropdown>
-        <Dropdown value={type == null ? "All types" : choiceLabel("documenttype", type)} selectedOptions={[type == null ? "" : String(type)]}
-          onOptionSelect={(_, d) => setType(d.optionValue ? Number(d.optionValue) : null)}>
-          <Option value="">All types</Option>
-          {choiceOptions("documenttype").map((o) => <Option key={o.value} value={String(o.value)}>{o.label}</Option>)}
-        </Dropdown>
-      </>}>
+      <Section title="Document records">
+        {filters.pane}
         {docs.isLoading ? <Loading /> : (
-          <DataTable rows={rows} rowKey={(r) => r.amp_documentid} onRowClick={setEdit} empty="No document records yet." columns={[
+          <DataTable rows={rows} rowKey={(r) => r.amp_documentid} onRowClick={setEdit} empty={emptyText(filters.active, "No document records yet.")} columns={[
             { key: "n", label: "Document", render: (r) => r.amp_name, sortValue: (r) => r.amp_name ?? "" },
             { key: "t", label: "Type", render: (r) => choiceLabel("documenttype", r.amp_documenttype) },
             { key: "p", label: "Program", render: (r) => lname(r, "programid") },

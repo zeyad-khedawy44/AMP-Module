@@ -29,13 +29,15 @@ export type Amp_guestsstatuscode = keyof typeof Amp_guestsstatuscode;
 
 export interface Amp_guestsBase {
   amp_arrival?: string;
-  "amp_contactid@odata.bind"?: string;
   amp_departure?: string;
+  amp_email?: string;
   amp_from?: string;
   amp_guestid: string;
   "amp_hotelid@odata.bind"?: string;
   amp_name: string;
   amp_nights?: number;
+  "amp_personid@odata.bind"?: string;
+  amp_phone?: string;
   "amp_programid@odata.bind": string;
   amp_role?: Amp_guestsamp_role;
   "amp_roomtypeid@odata.bind"?: string;
@@ -53,10 +55,8 @@ export interface Amp_guestsBase {
 }
 
 export interface Amp_guests extends Amp_guestsBase {
-  amp_contactidname?: string;
-  amp_contactidyominame?: string;
   amp_hotelidname?: string;
-  amp_hotelidyominame?: string;
+  amp_personidname?: string;
   amp_programidname?: string;
   amp_rolename?: string;
   amp_roomtypeidname?: string;
@@ -78,10 +78,10 @@ export interface Amp_guests extends Amp_guestsBase {
   statecodename?: string;
   statuscodename?: string;
   versionnumber?: number;
-  amp_contactid?: object;
-  _amp_contactid_value?: string;
   amp_hotelid?: object;
   _amp_hotelid_value?: string;
+  amp_personid?: object;
+  _amp_personid_value?: string;
   amp_programid?: object;
   _amp_programid_value?: string;
   amp_roomtypeid?: object;

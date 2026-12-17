@@ -4,9 +4,9 @@ import {
 } from "@fluentui/react-components";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DataTable } from "../../components/DataTable";
+import { emptyText, useFilters } from "../../components/FilterPane";
 import { FieldInput } from "../../components/EntityForm";
 import { ErrorNote, Loading, PageHeader, Section, Stat, StatusBadge, downloadCsv, fmtDateTime, useAction, useStyles } from "../../components/ui";
-import { CPOS } from "../../lib/conference/config";
 import {
   certificateEligible, computeTotals, feeFor, lastEventDay, money, recordPayment, recordSurvey, registerAttendee, sendSurvey, todayIso, type ConfBundle,
 } from "../../lib/conference/engine";
@@ -142,7 +142,6 @@ function UploadDialog({ cb, onClose }: { cb: ConfBundle; onClose: () => void }) 
 }
 
 function AttendeeDialog({ cb, reg, onClose }: { cb: ConfBundle; reg: Rec; onClose: () => void }) {
-  const s = useSession();
   const refresh = useRefreshAll();
   const { busy, run } = useAction();
   const [qr, setQr] = useState("");
@@ -151,7 +150,6 @@ function AttendeeDialog({ cb, reg, onClose }: { cb: ConfBundle; reg: Rec; onClos
   const [comments, setComments] = useState("");
   useEffect(() => { qrDataUrl(reg.amp_qrtoken ?? "", 240).then(setQr); }, [reg.amp_qrtoken]);
   const items = cb.items.filter((i) => lid(i, "registrationid") === reg.amp_registrationid);
-  const canWork = s.confHas(CPOS.REG);
   const eligible = certificateEligible(cb.program, reg);
   return (
     <Dialog open onOpenChange={(_, d) => !d.open && onClose()}>
@@ -164,7 +162,7 @@ function AttendeeDialog({ cb, reg, onClose }: { cb: ConfBundle; reg: Rec; onClos
                 {qr && <img src={qr} alt="QR code" width={200} height={200} />}
                 <Text block size={100} style={{ color: tokens.colorNeutralForeground3 }}>The QR holds only a random token.</Text>
               </div>
-              <div style={{ flex: 1, display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(170px,1fr))", gap: 12, alignContent: "start" }}>
+              <div style={{ flex: 1, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(170px, 100%), 1fr))", gap: 12, alignContent: "start" }}>
                 <KV label="Email" value={reg.amp_email} /><KV label="Phone" value={reg.amp_phone} /><KV label="Category" value={lname(reg, "categoryid")} />
                 <KV label="Source" value={lbl("registrationsource", reg.amp_source)} />
                 <KV label="Booked" value={items.map((i) => lname(i, "workshopid") || "Conference").join(", ")} />
@@ -176,7 +174,7 @@ function AttendeeDialog({ cb, reg, onClose }: { cb: ConfBundle; reg: Rec; onClos
                 <KV label="Certificate" value={fmtDateTime(reg.amp_certificateissuedon)} />
               </div>
             </div>
-            {canWork && (
+            {(
               <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 16 }}>
                 <div style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
                   <Field label="Amount paid"><Input type="number" value={paid} onChange={(_, d) => setPaid(d.value)} /></Field>
@@ -193,12 +191,12 @@ function AttendeeDialog({ cb, reg, onClose }: { cb: ConfBundle; reg: Rec; onClos
             )}
           </DialogContent>
           <DialogActions>
-            {canWork && <Button disabled={busy} onClick={() => run(async () => {
+            {<Button disabled={busy} onClick={() => run(async () => {
               printHtml(await badgesHtml(cb.program, [reg]));
               await update("registration", reg.amp_registrationid, { amp_badgeprintedon: new Date().toISOString() });
               await refresh();
             })}>Print badge</Button>}
-            {canWork && eligible && <Button appearance="primary" disabled={busy} onClick={() => run(async () => {
+            {eligible && <Button appearance="primary" disabled={busy} onClick={() => run(async () => {
               printHtml(certificateHtml(cb, reg));
               if (!reg.amp_certificateissuedon) await update("registration", reg.amp_registrationid, { amp_certificateissuedon: new Date().toISOString() });
               await refresh();
@@ -213,7 +211,6 @@ function AttendeeDialog({ cb, reg, onClose }: { cb: ConfBundle; reg: Rec; onClos
 
 export function RegistrationPage() {
   const st = useStyles();
-  const s = useSession();
   const sel = useSelectedConf();
   const { data: cb, isLoading, error } = useConf(sel.id);
   const refresh = useRefreshAll();
@@ -221,9 +218,18 @@ export function RegistrationPage() {
   const [adding, setAdding] = useState(false);
   const [upload, setUpload] = useState(false);
   const [open, setOpen] = useState<Rec | null>(null);
-  const [q, setQ] = useState("");
-  const rows = useMemo(() => (cb?.registrations ?? []).filter((r) => !q || `${r.amp_name} ${r.amp_email}`.toLowerCase().includes(q.toLowerCase())), [cb, q]);
-  const canWork = s.confHas(CPOS.REG);
+  const booked = (r: Rec) => (cb?.items ?? []).filter((i) => lid(i, "registrationid") === r.amp_registrationid).map((i) => lname(i, "workshopid") || "Conference");
+  const filters = useFilters<Rec>(`registrations:${sel.id ?? ""}`, cb?.registrations ?? [], [
+    { key: "cat", label: "Category", value: (r) => lname(r, "categoryid") },
+    { key: "booked", label: "Booked", value: booked },
+    { key: "pay", label: "Payment", value: (r) => lbl("registrationpaymentstatus", r.amp_paymentstatus) },
+    { key: "src", label: "Source", value: (r) => lbl("registrationsource", r.amp_source) },
+    { key: "present", label: "Attendance", value: (r) => (r.amp_ispresent ? "Present" : "Not yet present") },
+    { key: "badge", label: "Badge", value: (r) => (r.amp_badgeprintedon ? "Printed" : "Not printed") },
+    { key: "survey", label: "Survey", value: (r) => lbl("surveystatus", r.amp_surveystatus) },
+    { key: "cert", label: "Certificate", value: (r) => (r.amp_certificateissuedon ? "Issued" : cb && certificateEligible(cb.program, r) ? "Ready to issue" : "Not eligible yet") },
+  ], (r) => [r.amp_name, r.amp_email, r.amp_phone, r.amp_crmreference].join(" "), { placeholder: "Search name, email, phone" });
+  const rows = filters.rows;
   if (sel.isLoading) return <Loading />;
   const t = cb ? computeTotals(cb) : undefined;
   const cap = cb?.program.amp_targetcapacity;
@@ -250,29 +256,29 @@ export function RegistrationPage() {
           </div>
           {!regOpen && <Text style={{ color: tokens.colorPaletteDarkOrangeForeground1 }}>Set the conference fee in stage 7 (price list) before registering attendees.</Text>}
           <Section title="Registrations" actions={<>
-            <Input placeholder="Search name or email" value={q} onChange={(_, d) => setQ(d.value)} />
-            {canWork && <Button disabled={busy || !cb.registrations.some((r) => !r.amp_badgeprintedon)} onClick={() => run(async () => {
+            {<Button disabled={busy || !cb.registrations.some((r) => !r.amp_badgeprintedon)} onClick={() => run(async () => {
               const todo = cb.registrations.filter((r) => !r.amp_badgeprintedon && lbl("registrationsource", r.amp_source) !== "Walk-in");
               printHtml(await badgesHtml(cb.program, todo));
               const now = new Date().toISOString();
               for (const r of todo) await update("registration", r.amp_registrationid, { amp_badgeprintedon: now });
               await refresh();
             }, "Badges sent to the printer")}>Print badges (pre-registered)</Button>}
-            {canWork && <Button disabled={busy || !lastEventDay(cb) || todayIso() <= lastEventDay(cb)!} onClick={() => run(async () => { const n = await sendSurvey(cb); await refresh(); return n; }, "Survey marked as sent to everyone present")}>Send survey</Button>}
+            {<Button disabled={busy || !lastEventDay(cb) || todayIso() <= lastEventDay(cb)!} onClick={() => run(async () => { const n = await sendSurvey(cb); await refresh(); return n; }, "Survey marked as sent to everyone present")}>Send survey</Button>}
             <Button onClick={() => downloadCsv(`registrations-${cb.program.amp_programcode ?? ""}.csv`, [
               ["Name", "Email", "Phone", "Category", "Source", "Amount due", "Amount paid", "Payment", "Present", "Survey", "Certificate"],
               ...cb.registrations.map((r) => [r.amp_name, r.amp_email, r.amp_phone, lname(r, "categoryid"), lbl("registrationsource", r.amp_source), r.amp_amountdue, r.amp_amountpaid,
                 lbl("registrationpaymentstatus", r.amp_paymentstatus), r.amp_ispresent ? "Yes" : "No", lbl("surveystatus", r.amp_surveystatus), r.amp_certificateissuedon ? "Issued" : ""]),
             ])}>Export</Button>
-            {canWork && regOpen && <Button onClick={() => setUpload(true)}>Upload CSV</Button>}
-            {canWork && regOpen && <Button appearance="primary" onClick={() => setAdding(true)}>Register</Button>}
+            {regOpen && <Button onClick={() => setUpload(true)}>Upload CSV</Button>}
+            {regOpen && <Button appearance="primary" onClick={() => setAdding(true)}>Register</Button>}
           </>}>
-            <DataTable rows={rows} rowKey={(r) => r.amp_registrationid} onRowClick={setOpen} empty="No registrations yet."
+            {filters.pane}
+            <DataTable rows={rows} rowKey={(r) => r.amp_registrationid} onRowClick={setOpen} empty={emptyText(filters.active, "No registrations yet.")}
               columns={[
                 { key: "n", label: "Name", render: (r) => r.amp_name },
                 { key: "e", label: "Email", render: (r) => r.amp_email },
                 { key: "c", label: "Category", render: (r) => lname(r, "categoryid") },
-                { key: "i", label: "Booked", render: (r) => cb.items.filter((i) => lid(i, "registrationid") === r.amp_registrationid).map((i) => lname(i, "workshopid") || "Conference").join(", ") },
+                { key: "i", label: "Booked", render: (r) => booked(r).join(", ") },
                 { key: "d", label: "Due", render: (r) => money(cb.program, r.amp_amountdue) },
                 { key: "pd", label: "Paid", render: (r) => money(cb.program, r.amp_amountpaid) },
                 { key: "ps", label: "Payment", render: (r) => <StatusBadge value={lbl("registrationpaymentstatus", r.amp_paymentstatus)} /> },
@@ -282,7 +288,7 @@ export function RegistrationPage() {
                 { key: "ce", label: "Certificate", render: (r) => (r.amp_certificateissuedon ? "✔" : certificateEligible(cb.program, r) ? "Ready" : "") },
               ]} />
             <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>
-              Confirmation, survey and certificate emails go through the shared mailbox flow (TODO(DEV)); until then, open an attendee to show their QR code or print their certificate.
+              Confirmation, survey and certificate emails will be sent automatically once the shared mailbox is connected; until then, open an attendee to show their QR code or print their certificate.
             </Text>
           </Section>
           {adding && <RegisterDialog cb={cb} onClose={() => setAdding(false)} />}

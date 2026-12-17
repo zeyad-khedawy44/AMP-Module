@@ -1,6 +1,5 @@
-import { Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow, Text, tokens } from "@fluentui/react-components";
+import { Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow } from "@fluentui/react-components";
 import { useMemo, useState, type ReactNode } from "react";
-import { Empty, useStyles } from "./ui";
 
 export interface Column<T> {
   key: string;
@@ -13,7 +12,6 @@ export interface Column<T> {
 export function DataTable<T>({ rows, columns, onRowClick, empty = "No records yet.", rowKey, max }: {
   rows: T[]; columns: Column<T>[]; onRowClick?: (r: T) => void; empty?: string; rowKey: (r: T) => string; max?: number;
 }) {
-  const s = useStyles();
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);
   const sorted = useMemo(() => {
     if (!sort) return rows;
@@ -23,9 +21,9 @@ export function DataTable<T>({ rows, columns, onRowClick, empty = "No records ye
     return [...rows].sort((a, b) => { const x = val(a), y = val(b); return (x > y ? 1 : x < y ? -1 : 0) * sort.dir; });
   }, [rows, sort, columns]);
   const shown = max ? sorted.slice(0, max) : sorted;
-  if (!rows.length) return <Empty text={empty} />;
+  if (!rows.length) return <div className="table-empty">{empty}</div>;
   return (
-    <div className={s.tableWrap}>
+    <div className="table-wrap">
       <Table size="small" aria-label="table">
         <TableHeader>
           <TableRow>
@@ -45,7 +43,7 @@ export function DataTable<T>({ rows, columns, onRowClick, empty = "No records ye
           ))}
         </TableBody>
       </Table>
-      {max && sorted.length > max && <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>Showing {max} of {sorted.length}</Text>}
+      {max && sorted.length > max && <span className="table-more">Showing {max} of {sorted.length}</span>}
     </div>
   );
 }

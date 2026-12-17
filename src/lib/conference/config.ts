@@ -12,30 +12,6 @@ export const CPOS = {
   SCAN: "On-site Scanner",
 } as const;
 
-/** Existing Academy Positions that work for both entities (CLAUDE.md §6.3). */
-export const SHARED_POSITIONS = ["Finance — PMB", "Finance — Treasury", "Legal", "Marketing Account Manager", "Studio Account Manager"];
-
-export interface ConfPositionSeed { name: string; description: string; modules: string[]; actions: string[] }
-const confBase = ["My Work", "Tasks", "Conferences", "Documents", "Reports"];
-export const CONF_POSITIONS: ConfPositionSeed[] = [
-  { name: CPOS.CM, description: "Final approver for conferences (TODO(BIZ): confirm role and approvals).",
-    modules: ["Manager Dashboard", ...confBase, "Board", "Registration & Attendance", "Scanner", "Budget & Costs", "Schedule", "Administration"],
-    actions: ["Create conference from a partner Yes", "Complete any conference stage", "Approve venue and partner share", "Approve financial close", "Manage conference positions"] },
-  { name: CPOS.PART, description: "Works the Board of potential clients (TODO(BIZ)).",
-    modules: [...confBase, "Board"], actions: ["Log partner activities", "Create conference when a partner says Yes", "Upload signed partner contract"] },
-  { name: CPOS.SCI, description: "Speakers, scientific program, workshops and accreditation (TODO(BIZ)).",
-    modules: [...confBase, "Schedule"], actions: ["Invite and confirm speakers", "Build the agenda", "Define workshops", "Track accreditation"] },
-  { name: CPOS.SPON, description: "Sponsors, packages and booth placement (TODO(BIZ)).",
-    modules: [...confBase], actions: ["Contact sponsors", "Confirm or decline sponsorships", "Record sponsor amounts"] },
-  { name: CPOS.REG, description: "Price list, registrations, badges, survey and certificates (TODO(BIZ)).",
-    modules: [...confBase, "Registration & Attendance", "Scanner"], actions: ["Set the price list", "Register attendees", "Print badges", "Send survey and certificates"] },
-  { name: CPOS.VEN, description: "Venue, event days, licence, floor plan and guest travel (TODO(BIZ)).",
-    modules: [...confBase, "Schedule"], actions: ["Agree the venue", "Set conference days", "Track the licence", "Place sponsors on the floor plan", "Arrange guest travel"] },
-  { name: CPOS.PROD, description: "Production items and vendors (TODO(BIZ)).",
-    modules: [...confBase, "Budget & Costs"], actions: ["Collect quotations", "Order production items", "Mark production lines done"] },
-  { name: CPOS.SCAN, description: "On-site scanning only (limited role for the scanner).",
-    modules: ["Scanner"], actions: ["Scan entry, lunch and workshop QR codes"] },
-];
 
 export interface ConfStageSeed {
   seq: number; name: string; short: string; purpose: string; owners: string; requirement: string;
@@ -57,8 +33,8 @@ export const CONF_STAGES: ConfStageSeed[] = [
     owners: CPOS.SPON, requirement: "Every sponsor closed as Confirmed (with amount) or Declined", prerequisites: [1], rule: "conf.sponsors" },
   { seq: 7, name: "Registration & attendance", short: "Registration", purpose: "Price list, registrations, QR attendance, badges, survey and certificates.",
     owners: CPOS.REG, requirement: "Price list set (the stage stays open until after the event)", prerequisites: [1], rule: "conf.registration", ongoing: true },
-  { seq: 8, name: "Venue", short: "Venue", purpose: "Agree the venue, the conference days and the hall and exhibition dimensions.",
-    owners: CPOS.VEN, requirement: "Venue agreed, conference days set, hall and exhibition dimensions entered", prerequisites: [1], rule: "conf.venue" },
+  { seq: 8, name: "Venue", short: "Venue", purpose: "Agree the venue and the hall and exhibition dimensions. Conference days are picked when the conference is created (Overview).",
+    owners: CPOS.VEN, requirement: "Venue agreed, hall and exhibition dimensions entered", prerequisites: [1], rule: "conf.venue" },
   { seq: 9, name: "Licence", short: "Licence", purpose: "Obtain the exhibitions and conferences licence (manual entry).",
     owners: CPOS.VEN, requirement: "Licence permit status = Obtained", prerequisites: [8], rule: "conf.licence" },
   { seq: 10, name: "Production", short: "Production", purpose: "Order and receive every production item.",

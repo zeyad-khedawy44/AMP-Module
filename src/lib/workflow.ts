@@ -1,6 +1,5 @@
 // Academy lifecycle engine: program creation, stage gates, assignments, notifications.
 // Every rule and message here comes from the Academy WMS specification.
-import { POS } from "./config";
 import { create, list, update } from "./dv";
 import { bind, C, choiceLabel, lid, v, type Rec, type TableName } from "./model";
 import type { Session } from "./session";
@@ -8,7 +7,7 @@ import type { Session } from "./session";
 export class RuleError extends Error {}
 const fail = (msg: string): never => { throw new RuleError(msg); };
 
-export interface Ref { stages: Rec[]; positions: Rec[] }
+export interface Ref { stages: Rec[] }
 
 export const STAGE_TABLES: { table: TableName; label: string }[] = [
   { table: "curriculum", label: "Curriculum" },
@@ -25,10 +24,10 @@ export const STAGE_TABLES: { table: TableName; label: string }[] = [
 ];
 
 export const LANES = [
-  { lane: "Instructors", owner: POS.OS_IC },
-  { lane: "Logistics & Place", owner: POS.OS_LOG },
-  { lane: "Attendees", owner: POS.OS_REG },
-  { lane: "Sponsorships", owner: POS.OS_PS },
+  { lane: "Instructors" },
+  { lane: "Logistics & Place" },
+  { lane: "Attendees" },
+  { lane: "Sponsorships" },
 ] as const;
 
 // ---- small utils ---------------------------------------------------------
@@ -48,7 +47,6 @@ const filled = (x: unknown) => x !== null && x !== undefined && String(x).trim()
 const num = (x: unknown) => (x === null || x === undefined || x === "" ? null : Number(x));
 
 export const stageBySeq = (ref: Ref, seq: number) => ref.stages.find((s) => v(s, "sequence") === seq);
-export const positionByName = (ref: Ref, name: string) => ref.positions.find((p) => v(p, "name") === name);
 
 // ---- Bundle ---------------------------------------------------------------
 export interface Bundle {
@@ -96,39 +94,22 @@ export const stageDone = (b: Bundle, seq: number) => ["Completed", "N/A"].includ
 export const activeSeq = (b: Bundle) => b.stages.find((s) => choiceLabel("stagestatus", s.amp_stagestatus) === "Active")?.seq ?? (b.stages.every((s) => ["Completed", "N/A"].includes(choiceLabel("stagestatus", s.amp_stagestatus))) ? 9 : 1);
 
 // ---- Assignments & notifications -----------------------------------------
-export interface AssignmentSpec { stage: number; position: string; action: string; key: string; dueDays?: number; activityId?: string; entity?: "Academy" | "Conference" }
+export interface AssignmentSpec { stage: number; action: string; key: string; dueDays?: number; activityId?: string; entity?: "Academy" | "Conference" }
 
+/** Open a piece of work on a program stage. Access is governed by Dataverse security roles, so assignments are not tied to a person or role. */
 export async function createAssignment(ref: Ref, programId: string, a: AssignmentSpec) {
-  const pos = positionByName(ref, a.position);
   const stage = stageBySeq(ref, a.stage);
-  if (!pos || !stage) return;
-  const rec = await create("assignment", {
+  if (!stage) return;
+  return create("assignment", {
     amp_name: a.action,
     ...bind("programid", "program", programId),
     ...bind("stagedefinitionid", "stagedefinition", stage.amp_stagedefinitionid),
-    ...bind("ownerpositionid", "position", pos.amp_positionid),
     ...(a.activityId ? bind("activityid", "operationalactivity", a.activityId) : {}),
     amp_duedate: addWorkingDays(a.dueDays ?? 5),
     amp_assignmentstatus: C("assignmentstatus", "Open"),
     amp_sourcetable: a.key,
     amp_entity: C("entity", a.entity ?? "Academy"),
   });
-  // Notify everyone who holds the Position
-  const holders = await list("employeeposition", { filter: `_amp_positionid_value eq ${pos.amp_positionid} and amp_isactive eq true and statecode eq 0` });
-  await Promise.all(
-    [...new Set(holders.map((h) => lid(h, "userid")).filter(Boolean))].map((uid) =>
-      create("notification", {
-        amp_name: `New assignment: ${a.action}`,
-        amp_message: `${a.position} — ${a.action}`,
-        amp_type: C("notificationtype", "Assignment"),
-        amp_isread: false,
-        ...bind("recipientid", "systemuser", uid!),
-        ...bind("programid", "program", programId),
-        ...bind("assignmentid", "assignment", rec.amp_assignmentid),
-      }),
-    ),
-  );
-  return rec;
 }
 
 export async function closeAssignments(s: Session, programId: string, keyPrefix: string) {
@@ -144,10 +125,8 @@ export async function closeAssignments(s: Session, programId: string, keyPrefix:
   );
 }
 
-/** Complete an assignment from My Work: only holders of the owner Position (or the Manager). */
+/** Complete an assignment from My Work. */
 export async function completeAssignment(s: Session, a: Rec) {
-  const posName = a["_amp_ownerpositionid_value@OData.Community.Display.V1.FormattedValue"];
-  if (!s.has(posName)) fail("You can complete only work assigned to your active Position");
   await update("assignment", a.amp_assignmentid, {
     amp_assignmentstatus: C("assignmentstatus", "Completed"),
     amp_completedon: nowIso(),
@@ -177,7 +156,6 @@ export function validateProgramRequest(p: Rec): string[] {
 }
 
 export async function createProgram(s: Session, ref: Ref, data: Rec): Promise<string> {
-  if (!s.canCreateProgram) fail("Your current Position cannot create a Program in Prototype V5".replace(" in Prototype V5", ""));
   const errs = validateProgramRequest(data);
   if (errs.length) fail(errs[0]);
   const program = await create("program", {
@@ -186,7 +164,6 @@ export async function createProgram(s: Session, ref: Ref, data: Rec): Promise<st
     amp_programstatus: C("programstatus", "Planned"),
     amp_overallprogress: 0,
     ...bind("programownerid", "systemuser", s.userId),
-    ...(s.primaryPositionId ? bind("ownerpositionid", "position", s.primaryPositionId) : {}),
     ...bind("currentstageid", "stagedefinition", stageBySeq(ref, 1)!.amp_stagedefinitionid),
   });
   const id: string = program.amp_programid;
@@ -213,15 +190,13 @@ export async function createProgram(s: Session, ref: Ref, data: Rec): Promise<st
     amp_lane: C("operationallane", l.lane),
     amp_activitystatus: C("activitystatus", "Not Started"),
     amp_progress: 0,
-    ...(positionByName(ref, l.owner) ? bind("ownerpositionid", "position", positionByName(ref, l.owner)!.amp_positionid) : {}),
   })));
-  await createAssignment(ref, id, { stage: 1, position: POS.AM, action: "Review the program request and decide Greenlight", key: "s1:greenlight", dueDays: 3 });
+  await createAssignment(ref, id, { stage: 1, action: "Review the program request and decide Greenlight", key: "s1:greenlight", dueDays: 3 });
   return id;
 }
 
 // ---- Stage 1: Greenlight --------------------------------------------------
 export async function decideGreenlight(s: Session, ref: Ref, b: Bundle, decision: "Approved" | "Returned", reason?: string) {
-  if (!s.isManager) fail("Only the Academy Manager can approve Greenlight");
   if (stageDone(b, 1)) fail("This lifecycle stage is already completed");
   if (decision === "Approved") {
     const errs = validateProgramRequest(b.program);
@@ -236,7 +211,7 @@ export async function decideGreenlight(s: Session, ref: Ref, b: Bundle, decision
   if (decision === "Returned") {
     const owner = lid(b.program, "programownerid");
     if (owner) await notifyUser(owner, "Program request returned", reason || "The Academy Manager returned the request for revision.", b.program.amp_programid, "Decision");
-    await createAssignment(ref, b.program.amp_programid, { stage: 1, position: b.program["_amp_ownerpositionid_value@OData.Community.Display.V1.FormattedValue"] || POS.POE, action: `Revise returned program request${reason ? `: ${reason}` : ""}`, key: "s1:revise" });
+    await createAssignment(ref, b.program.amp_programid, { stage: 1, action: `Revise returned program request${reason ? `: ${reason}` : ""}`, key: "s1:revise" });
   }
 }
 
@@ -277,7 +252,7 @@ export function commercialErrors(b: Bundle): string[] {
 
 export const LANE_REQUIRED: Record<string, string[]> = {
   Instructors: ["instructortype", "fee", "agenda"],
-  "Logistics & Place": ["venueid", "materials", "budget"],
+  "Logistics & Place": ["deliverymode", "materials", "budget"], // Academy has no venue: On site / Hybrid / Remote
   Attendees: ["attendeetype", "paymentmethodid", "expectedcount", "attendeelist"],
   Sponsorships: ["sponsorid", "amount"],
 };
@@ -289,7 +264,7 @@ export const laneOpenFollowups = (b: Bundle, l: Rec) => laneVisits(b, l).filter(
 export const laneDone = (l: Rec) => choiceLabel("activitystatus", l.amp_activitystatus) === "Completed";
 
 export const READINESS_ITEMS: [string, string][] = [
-  ["chkagenda", "Agenda"], ["chkinstructorcontract", "Instructor contract"], ["chkvenue", "Venue"], ["chkmaterials", "Materials"],
+  ["chkagenda", "Agenda"], ["chkinstructorcontract", "Instructor contract"], ["chkvenue", "Delivery mode set"], ["chkmaterials", "Materials"],
   ["chkattendees", "Attendees communicated"], ["chksponsor", "Sponsor confirmed"], ["chkfinance", "Finance clearance"], ["chkavtest", "AV test"],
 ];
 
@@ -405,28 +380,27 @@ const STAGE_MESSAGES: Record<number, string> = {
 // Assignments that open when a stage becomes Active
 const STAGE_ASSIGNMENTS: Record<number, AssignmentSpec[]> = {
   2: [
-    { stage: 2, position: POS.CD, action: "Build the curriculum outline, topics, competences, outcomes, structure and pack", key: "s2:build" },
-    { stage: 2, position: POS.CDM, action: "Review curriculum QA and lock release", key: "s2:qa", dueDays: 7 },
+    { stage: 2, action: "Build the curriculum outline, topics, competences, outcomes, structure and pack", key: "s2:build" },
+    { stage: 2, action: "Review curriculum QA and lock release", key: "s2:qa", dueDays: 7 },
   ],
   3: [
-    { stage: 3, position: POS.POE, action: "Select the instructor and record engagement details", key: "s3:setup" },
-    { stage: 3, position: POS.LEGAL, action: "Review and sign the instructor contract", key: "s3:contract", dueDays: 7 },
+    { stage: 3, action: "Select the instructor and record engagement details", key: "s3:setup" },
+    { stage: 3, action: "Review and sign the instructor contract", key: "s3:contract", dueDays: 7 },
   ],
   4: [
-    { stage: 4, position: POS.POE, action: "Prepare the launch plan and submit it to the Academy Manager", key: "s4:launch" },
-    { stage: 4, position: POS.MKT, action: "Prepare the marketing brief", key: "s4:launch:mkt" },
-    { stage: 4, position: POS.STUDIO, action: "Handle the studio request and instructor shooting", key: "s4:launch:studio" },
+    { stage: 4, action: "Prepare the launch plan and submit it to the Academy Manager", key: "s4:launch" },
+    { stage: 4, action: "Prepare the marketing brief", key: "s4:launch:mkt" },
+    { stage: 4, action: "Handle the studio request and instructor shooting", key: "s4:launch:studio" },
   ],
-  5: [{ stage: 5, position: POS.AOS, action: "Prepare the readiness checklist", key: "s5:readiness" }],
-  6: [{ stage: 6, position: POS.REC, action: "Record graduate outcomes and evidence (or mark N/A)", key: "s6:outcomes" }],
-  7: [{ stage: 7, position: POS.AOS, action: "Prepare the performance report and complete the course review", key: "s7:review" }],
-  8: [{ stage: 8, position: POS.AM, action: "Approve operational and financial closure and record lessons learned", key: "s8:closure" }],
+  5: [{ stage: 5, action: "Prepare the readiness checklist", key: "s5:readiness" }],
+  6: [{ stage: 6, action: "Record graduate outcomes and evidence (or mark N/A)", key: "s6:outcomes" }],
+  7: [{ stage: 7, action: "Prepare the performance report and complete the course review", key: "s7:review" }],
+  8: [{ stage: 8, action: "Approve operational and financial closure and record lessons learned", key: "s8:closure" }],
 };
 
 const STATUS_AFTER: Record<number, string> = { 1: "Preparing", 4: "Ready", 5: "Delivered", 8: "Completed" };
 
 export async function completeStage(s: Session, ref: Ref, b: Bundle, seq: number) {
-  if (!s.isManager) fail("Stage completion is restricted to the Academy Manager");
   if (stageDone(b, seq)) fail("This lifecycle stage is already completed");
   if (seq > 1 && !stageDone(b, seq - 1)) fail("Complete the preceding lifecycle stage first");
   const checks = stageChecks(b, seq);
@@ -459,7 +433,6 @@ export async function completeStage(s: Session, ref: Ref, b: Bundle, seq: number
 
 // ---- Stage 2: curriculum QA & lock ---------------------------------------
 export function assertCanQA(s: Session, b: Bundle) {
-  if (!s.has(POS.CDM)) fail("Academic QA requires Curriculum Management or Academy Manager authority");
   if (choiceLabel("decision", b.program.amp_greenlightdecision) !== "Approved") fail("Greenlight must be approved before curriculum QA");
   if (!curriculumFieldsDone(b.rec.curriculum)) fail("Complete every curriculum field before QA");
 }
@@ -473,15 +446,13 @@ export async function lockCurriculum(s: Session, b: Bundle) {
 
 // ---- Stage 4: launch, commercial, lanes, finance -------------------------
 export async function submitLaunchPlan(s: Session, ref: Ref, b: Bundle) {
-  if (!s.has(POS.POE, POS.MBA, POS.AOS)) fail("This activity belongs to another Position");
   if (!launchPlanComplete(b.rec.launchplan)) fail("The complete Launch Planning record is required before Go");
   await update("launchplan", b.rec.launchplan!.amp_launchplanid, { amp_recordstatus: C("recordstatus", "Ready for Manager") });
   await closeAssignments(s, b.program.amp_programid, "s4:launch");
-  await createAssignment(ref, b.program.amp_programid, { stage: 4, position: POS.AM, action: "Decide Launch Planning Go / No-Go", key: "s4:go", dueDays: 3 });
+  await createAssignment(ref, b.program.amp_programid, { stage: 4, action: "Decide Launch Planning Go / No-Go", key: "s4:go", dueDays: 3 });
 }
 
 export async function decideLaunch(s: Session, ref: Ref, b: Bundle, decision: "Go" | "No-Go", reason: string) {
-  if (!s.isManager) fail("Only the Academy Manager can record the launch decision");
   if (!launchPlanComplete(b.rec.launchplan)) fail("The complete Launch Planning record is required before Go");
   if (decision === "No-Go" && !filled(reason)) fail("Enter the No-Go reason before recording the decision");
   const lp = b.rec.launchplan!;
@@ -494,10 +465,10 @@ export async function decideLaunch(s: Session, ref: Ref, b: Bundle, decision: "G
   const id = b.program.amp_programid;
   if (decision === "Go") {
     const route = routeOf(b);
-    if (route !== "B2B") await createAssignment(ref, id, { stage: 4, position: POS.BD, action: "Run the B2C commercial route (leads, registrations, payments)", key: "s4:commercial:b2c" });
-    if (route !== "B2C") await createAssignment(ref, id, { stage: 4, position: POS.BDH, action: "Close the B2B opportunity (proposal, contract, value)", key: "s4:commercial:b2b" });
+    if (route !== "B2B") await createAssignment(ref, id, { stage: 4, action: "Run the B2C commercial route (leads, registrations, payments)", key: "s4:commercial:b2c" });
+    if (route !== "B2C") await createAssignment(ref, id, { stage: 4, action: "Close the B2B opportunity (proposal, contract, value)", key: "s4:commercial:b2b" });
   } else {
-    await createAssignment(ref, id, { stage: 4, position: POS.POE, action: `Corrective work after No-Go: ${reason}`, key: "s4:launch:corrective" });
+    await createAssignment(ref, id, { stage: 4, action: `Corrective work after No-Go: ${reason}`, key: "s4:launch:corrective" });
   }
 }
 
@@ -506,7 +477,6 @@ export function assertCommercialOpen(b: Bundle) {
 }
 
 export async function completeCommercial(s: Session, ref: Ref, b: Bundle) {
-  if (!s.has(POS.BDH, POS.BD)) fail("This activity belongs to another Position");
   assertCommercialOpen(b);
   const errs = commercialErrors(b);
   if (errs.length) fail(errs[0]);
@@ -514,8 +484,7 @@ export async function completeCommercial(s: Session, ref: Ref, b: Bundle) {
   await closeAssignments(s, b.program.amp_programid, "s4:commercial");
   for (const l of b.lanes) {
     await update("operationalactivity", l.amp_operationalactivityid, { amp_activitystatus: C("activitystatus", "In Progress") });
-    const owner = LANES.find((x) => x.lane === laneName(l))!.owner;
-    await createAssignment(ref, b.program.amp_programid, { stage: 4, position: owner, action: `Complete the ${laneName(l)} operational activity`, key: `s4:lane:${laneName(l)}`, activityId: l.amp_operationalactivityid });
+    await createAssignment(ref, b.program.amp_programid, { stage: 4, action: `Complete the ${laneName(l)} operational activity`, key: `s4:lane:${laneName(l)}`, activityId: l.amp_operationalactivityid });
   }
 }
 
@@ -524,8 +493,6 @@ export function assertLaneOpen(b: Bundle) {
 }
 
 export async function completeLane(s: Session, b: Bundle, l: Rec) {
-  const owner = LANES.find((x) => x.lane === laneName(l))!.owner;
-  if (!s.has(owner, POS.AOS)) fail("This activity belongs to another Position");
   assertLaneOpen(b);
   if (!laneDataOk(l) || laneVisits(b, l).length === 0 || laneOpenFollowups(b, l) > 0)
     fail("Complete the required activity data, record an interaction, and close follow-ups first");
@@ -534,11 +501,10 @@ export async function completeLane(s: Session, b: Bundle, l: Rec) {
 }
 
 export async function approveLanes(s: Session, ref: Ref, b: Bundle) {
-  if (!s.has(POS.AOS)) fail("Supervisor approval requires the Academy Operations Supervisor or Academy Manager");
   if (!(b.lanes.length === 4 && b.lanes.every(laneDone))) fail("All four operational activities must be completed before supervisor approval");
   await Promise.all(b.lanes.map((l) => update("operationalactivity", l.amp_operationalactivityid, { amp_supervisorapproved: true })));
-  await createAssignment(ref, b.program.amp_programid, { stage: 4, position: POS.FIN_TR, action: "Confirm sponsorship collection and settle instructor and vendor payments", key: "s4:finance:treasury" });
-  await createAssignment(ref, b.program.amp_programid, { stage: 4, position: POS.FIN_PMB, action: "Record actual revenue and cost and close the P&L", key: "s4:finance:pmb" });
+  await createAssignment(ref, b.program.amp_programid, { stage: 4, action: "Confirm sponsorship collection and settle instructor and vendor payments", key: "s4:finance:treasury" });
+  await createAssignment(ref, b.program.amp_programid, { stage: 4, action: "Record actual revenue and cost and close the P&L", key: "s4:finance:pmb" });
 }
 
 export function assertFinanceOpen(b: Bundle) {
@@ -546,7 +512,6 @@ export function assertFinanceOpen(b: Bundle) {
 }
 
 export async function closeFinance(s: Session, b: Bundle) {
-  if (!s.has(POS.FIN_PMB, POS.FIN_TR)) fail("This activity belongs to another Position");
   assertFinanceOpen(b);
   const f = b.rec.finance!;
   if (!(f.amp_sponsorshipcollected && f.amp_instructorpaid && f.amp_vendorpaid && filled(f.amp_paymentproof) && f.amp_pnlclosed))
@@ -562,7 +527,7 @@ export function readinessFromEvidence(b: Bundle): Rec {
   return {
     amp_chkagenda: filled(lane("Instructors")?.amp_agenda) || docs("Agenda"),
     amp_chkinstructorcontract: !!b.rec.instructorsetup?.amp_contractsigned,
-    amp_chkvenue: !!lid(lane("Logistics & Place"), "venueid"),
+    amp_chkvenue: lane("Logistics & Place")?.amp_deliverymode != null,
     amp_chkmaterials: filled(lane("Logistics & Place")?.amp_materials),
     amp_chkattendees: !!lane("Attendees") && laneDone(lane("Attendees")!),
     amp_chksponsor: !!lane("Sponsorships") && laneDone(lane("Sponsorships")!),
@@ -571,7 +536,6 @@ export function readinessFromEvidence(b: Bundle): Rec {
 }
 
 export async function decideReadiness(s: Session, ref: Ref, b: Bundle, decision: "Go" | "Conditional Go" | "No-Go", conditions: string) {
-  if (!s.isManager) fail("Only the Academy Manager can record the readiness decision");
   if (!stageDone(b, 4)) fail("Complete the preceding lifecycle stage first");
   const r = b.rec.readiness!;
   if (decision !== "No-Go" && !READINESS_ITEMS.every(([f]) => !!r[`amp_${f}`])) fail("Complete every readiness checklist item before authorizing delivery");
@@ -587,8 +551,8 @@ export async function decideReadiness(s: Session, ref: Ref, b: Bundle, decision:
     await update("program", id, { amp_programstatus: C("programstatus", "On Hold") });
   } else {
     await update("program", id, { amp_programstatus: C("programstatus", "Ready") });
-    await createAssignment(ref, id, { stage: 5, position: POS.PC, action: "Deliver the sessions: check-in, attendance, evidence and incidents", key: "s5:delivery" });
-    await createAssignment(ref, id, { stage: 5, position: POS.CDM, action: "Complete assessment and certification", key: "s5:assessment" });
+    await createAssignment(ref, id, { stage: 5, action: "Deliver the sessions: check-in, attendance, evidence and incidents", key: "s5:delivery" });
+    await createAssignment(ref, id, { stage: 5, action: "Complete assessment and certification", key: "s5:assessment" });
   }
 }
 
@@ -598,7 +562,6 @@ export function assertDeliveryOpen(b: Bundle) {
 }
 
 export async function completeDelivery(s: Session, b: Bundle) {
-  if (!s.has(POS.PC, POS.AOS)) fail("This activity belongs to another Position");
   assertDeliveryOpen(b);
   const e = deliveryErrors(b);
   if (e.length) fail(e[0]);
@@ -607,7 +570,6 @@ export async function completeDelivery(s: Session, b: Bundle) {
 }
 
 export async function completeAssessment(s: Session, b: Bundle) {
-  if (!s.has(POS.CDM, POS.PC)) fail("This activity belongs to another Position");
   assertDeliveryOpen(b);
   const e = assessmentErrors(b);
   if (e.length) fail(e[0]);
@@ -619,8 +581,7 @@ export async function completeAssessment(s: Session, b: Bundle) {
 export async function addIncident(s: Session, ref: Ref, b: Bundle, data: Rec) {
   if (!filled(data.amp_name)) fail("Description is required");
   const inc = await create("incident", { ...data, ...bind("programid", "program", b.program.amp_programid), amp_incidentstatus: C("incidentstatus", "Open") });
-  const owner = data._ownerPositionName as string | undefined;
-  if (owner) await createAssignment(ref, b.program.amp_programid, { stage: 5, position: owner, action: `Resolve delivery incident: ${data.amp_name}`, key: `inc:${inc.amp_incidentid}` });
+  await createAssignment(ref, b.program.amp_programid, { stage: 5, action: `Resolve delivery incident: ${data.amp_name}`, key: `inc:${inc.amp_incidentid}` });
 }
 
 export async function resolveIncident(s: Session, b: Bundle, inc: Rec, resolution: string) {
@@ -628,18 +589,16 @@ export async function resolveIncident(s: Session, b: Bundle, inc: Rec, resolutio
   await closeAssignments(s, b.program.amp_programid, `inc:${inc.amp_incidentid}`);
 }
 
-export async function addImprovementAction(s: Session, ref: Ref, b: Bundle, name: string, ownerPositionId: string, ownerName: string, due: string) {
-  if (!filled(name) || !ownerPositionId || !filled(due)) fail("Improvement Action, Owner Position and Due Date are required");
+export async function addImprovementAction(s: Session, ref: Ref, b: Bundle, name: string, due: string) {
+  if (!filled(name) || !filled(due)) fail("Improvement Action and Due Date are required");
   const a = await create("improvementaction", {
     amp_name: name, amp_duedate: due, amp_actionstatus: C("actionstatus", "Open"),
-    ...bind("programid", "program", b.program.amp_programid), ...bind("ownerpositionid", "position", ownerPositionId),
+    ...bind("programid", "program", b.program.amp_programid),
   });
-  await createAssignment(ref, b.program.amp_programid, { stage: 7, position: ownerName, action: `Improvement action: ${name}`, key: `act:${a.amp_improvementactionid}` });
+  await createAssignment(ref, b.program.amp_programid, { stage: 7, action: `Improvement action: ${name}`, key: `act:${a.amp_improvementactionid}` });
 }
 
 export async function completeImprovementAction(s: Session, b: Bundle, a: Rec) {
-  const owner = a["_amp_ownerpositionid_value@OData.Community.Display.V1.FormattedValue"];
-  if (!s.has(owner)) fail("You can complete only work assigned to your active Position");
   await update("improvementaction", a.amp_improvementactionid, { amp_actionstatus: C("actionstatus", "Done") });
   await closeAssignments(s, b.program.amp_programid, `act:${a.amp_improvementactionid}`);
 }

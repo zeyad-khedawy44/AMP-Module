@@ -6,7 +6,7 @@ import { Loading, PageHeader, Section, Stat, downloadCsv, useStyles } from "../.
 import { useTable } from "../../lib/dv";
 import { programLabel } from "../../lib/hooks";
 import { choiceLabel, lid, lname, type Rec } from "../../lib/model";
-import { marketingPacing, money } from "../../lib/conference/engine";
+import { isRetention, marketingPacing, money } from "../../lib/conference/engine";
 import { useConferences } from "./common";
 
 const year = String(new Date().getFullYear());
@@ -32,8 +32,8 @@ export function ConfReportsPage() {
     const m = new Map<string, { name: string; thisYear: number; all: number; roles: Set<string>; confs: string[] }>();
     for (const f of confFaculty) {
       if (!shownIds.has(lid(f, "programid"))) continue;
-      const id = lid(f, "instructorid") ?? f.amp_name;
-      const e = m.get(id) ?? { name: lname(f, "instructorid") || f.amp_name, thisYear: 0, all: 0, roles: new Set<string>(), confs: [] as string[] };
+      const id = lid(f, "personid") ?? f.amp_name;
+      const e = m.get(id) ?? { name: lname(f, "personid") || f.amp_name, thisYear: 0, all: 0, roles: new Set<string>(), confs: [] as string[] };
       e.all++; if (yearOf(progOf(f)) === year) e.thisYear++;
       e.roles.add(lbl("facultyrole", f.amp_role)); e.confs.push(progOf(f)?.amp_name ?? "");
       m.set(id, e);
@@ -45,13 +45,13 @@ export function ConfReportsPage() {
     const cs = confs.filter((c) => lid(c, "partnerid") === p.amp_partnerid);
     const ty = cs.filter((c) => yearOf(c) === year).length;
     const before = cs.filter((c) => yearOf(c) < year).length;
-    return { p, ty, before, status: ty ? (before || p.amp_isreturning ? "Kept" : "New") : before ? "Not this year" : "Prospect" };
+    return { p, ty, before, status: ty ? (before || isRetention(p) ? "Kept" : "New") : before ? "Not this year" : "Prospect" };
   });
 
   if (isLoading || faculty.isLoading) return <Loading />;
   return (
     <div className={st.page}>
-      <PageHeader title="Conference reports" subtitle="Filter by doctor, partner and conference name (or series). TODO(BIZ): grouping of repeated conferences."
+      <PageHeader title="Conference reports" subtitle="Filter by doctor, partner and conference name (or series)." /* TODO(BIZ): grouping of repeated conferences */
         actions={<>
           <Input placeholder="Conference name or series" value={q} onChange={(_, d) => setQ(d.value)} />
           <Dropdown placeholder="All partners" value={partners.data?.find((p) => p.amp_partnerid === partner)?.amp_name ?? ""} selectedOptions={partner ? [partner] : []}
@@ -82,7 +82,7 @@ export function ConfReportsPage() {
               ...["Speaker", "Chair", "Moderator", "Panelist", "Board member"].map((role) => ({
                 key: role, label: role, render: (r: Rec) => confFaculty.filter((f) => lid(f, "programid") === r.amp_programid && lbl("facultyrole", f.amp_role) === role).length,
               })),
-              { key: "names", label: "People", render: (r) => confFaculty.filter((f) => lid(f, "programid") === r.amp_programid).map((f) => lname(f, "instructorid")).join(", ") },
+              { key: "names", label: "People", render: (r) => confFaculty.filter((f) => lid(f, "programid") === r.amp_programid).map((f) => lname(f, "personid")).join(", ") },
             ]} />
         </Section>
       )}

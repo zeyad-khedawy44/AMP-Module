@@ -4,20 +4,22 @@ import {
 } from "@fluentui/react-components";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { MarketingStudioMonitor } from "../../components/MarketingStudio";
+import { RecordLink } from "../Details";
 import { DataTable } from "../../components/DataTable";
 import { EntityDialog, EntityForm } from "../../components/EntityForm";
-import { Section, Stat, StatusBadge, fmtDate, fmtDateTime, useAction, useStyles } from "../../components/ui";
-import { CPOS, PRODUCTION_CATEGORIES } from "../../lib/conference/config";
+import { Section, Stat, StatusBadge, fmtDate, fmtDateTime, useAction } from "../../components/ui";
+import { PRODUCTION_CATEGORIES } from "../../lib/conference/config";
 import {
-  agreeVenue, boothProblems, childFixed, computeTotals, currencyBind, ensurePermitFeeLine, isProductionLine, lineDone, mdName, money,
-  marketingPacing, parseSockets, permitOf, setPermitStatus, agreedVenue, type Booth, type ConfBundle,
+  agreeVenue, boothProblems, childFixed, createVenueOption, computeTotals, ensurePermitFeeLine, isProductionLine, lineDone, mdName, money,
+  parseSockets, permitOf, setPermitStatus, agreedVenue, type Booth, type ConfBundle,
 } from "../../lib/conference/engine";
 import { closingReportHtml, downloadHtml, printHtml } from "../../lib/conference/print";
 import { create, update } from "../../lib/dv";
 import { useRefreshAll } from "../../lib/hooks";
 import { bind, C, choiceLabel, lid, lname, type Rec } from "../../lib/model";
-import { useSession, type Session } from "../../lib/session";
-import { ActivityDialog, ActivityList } from "./Activity";
+import { useSession } from "../../lib/session";
+import { ActivityDialog, ActivityList } from "../../components/Activity";
 import { Crud, KV, useFeature } from "./common";
 
 export interface PanelProps { cb: ConfBundle; seq: number; canEdit: boolean }
@@ -27,12 +29,6 @@ const stageDefId = (cb: ConfBundle, seq: number) => lid(cb.stages.find((s) => s.
 const ofProgram = (cb: ConfBundle) => (r: Rec) => lid(r, "programid") === cb.program.amp_programid;
 const nameFrom = (k: string) => (p: Rec, vals: Record<string, any>) => ({ ...p, amp_name: p.amp_name ?? (vals[k]?.name || vals[k] || undefined) });
 
-export const STAGE_EDITORS: Record<number, string[]> = {
-  1: [CPOS.PART], 2: [CPOS.SCI], 3: [CPOS.SCI], 4: [CPOS.SCI], 5: [CPOS.SCI], 6: [CPOS.SPON], 7: [CPOS.REG],
-  8: [CPOS.VEN], 9: [CPOS.VEN], 10: [CPOS.PROD], 11: [CPOS.VEN], 12: ["Marketing Account Manager", "Studio Account Manager"],
-  13: ["Finance — PMB", "Finance — Treasury"],
-};
-export const canWorkStage = (s: Session, seq: number) => s.confHas(...(STAGE_EDITORS[seq] ?? []));
 
 // ---- Documents of a stage (links to files in the program's SharePoint folder) ----------------
 const STAGE_DOC_TYPES: Record<number, string[]> = {
@@ -67,7 +63,7 @@ function BoardPanel({ cb }: PanelProps) {
   return (
     <Section title="Partner">
       {p ? (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(180px,1fr))", gap: 12 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(180px, 100%), 1fr))", gap: 12 }}>
           <KV label="Partner" value={p.amp_name} /><KV label="Type" value={lname(p, "partnertypeid")} />
           <KV label="Contact person" value={p.amp_contactperson} /><KV label="Country" value={lbl("country", p.amp_country)} />
           <KV label="Partner share" value={cb.program.amp_partnersharepercent != null ? `${cb.program.amp_partnersharepercent}%` : money(cb.program, cb.program.amp_partnershareamount)} />
@@ -111,10 +107,14 @@ function FacultyDialog({ cb, row, canEdit, onClose }: { cb: ConfBundle; row: Rec
 /** A speaker or board member who needs travel gets a guest row (CLAUDE.md §6.4). */
 async function ensureGuest(cb: ConfBundle, row: Rec) {
   if (!row.amp_needstravel) return;
-  const name = lname(row, "instructorid") || String(row.amp_name ?? "").split(" · ")[0];
-  if (cb.guests.some((g) => g.amp_name === name)) return;
+  const name = lname(row, "personid") || String(row.amp_name ?? "").split(" · ")[0];
+  const personId = lid(row, "personid") ?? /\(([^)]+)\)/.exec(String(row["amp_personid@odata.bind"] ?? ""))?.[1];
+  if (cb.guests.some((g) => (personId && lid(g, "personid") === personId) || g.amp_name === name)) return;
   const role = lbl("facultyrole", row.amp_role) === "Board member" ? "Board" : "Speaker";
-  await create("guest", { amp_name: name, ...bind("programid", "program", cb.program.amp_programid), amp_role: C("guestrole", role), amp_ticketstatus: C("ticketstatus", "Requested") });
+  await create("guest", {
+    amp_name: name, ...bind("programid", "program", cb.program.amp_programid), ...(personId ? bind("personid", "person", personId) : {}),
+    amp_role: C("guestrole", role), amp_ticketstatus: C("ticketstatus", "Requested"),
+  });
 }
 
 function SpeakersPanel({ cb, canEdit }: PanelProps) {
@@ -124,14 +124,21 @@ function SpeakersPanel({ cb, canEdit }: PanelProps) {
   const counts = ["Invited", "In discussion", "Confirmed", "Declined"].map((k) => [k, cb.faculty.filter((f) => lbl("confirmationstatus", f.amp_confirmationstatus) === k).length] as const);
   return (
     <>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(160px,1fr))", gap: 12 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(160px, 100%), 1fr))", gap: 12 }}>
         {counts.map(([k, n]) => <Stat key={k} label={k} value={n} tone={k === "Confirmed" ? "success" : k === "Declined" ? "danger" : undefined} />)}
       </div>
       <Crud title="Speakers and board" table="programinstructor" rows={cb.faculty} canEdit={canEdit} addLabel="Invite person" onRow={setOpen}
+        search={(r) => [lname(r, "personid"), r.amp_name].join(" ")}
+        filters={[
+          { key: "role", label: "Role", value: (r) => lbl("facultyrole", r.amp_role) },
+          { key: "status", label: "Status", value: (r) => lbl("confirmationstatus", r.amp_confirmationstatus) },
+          { key: "ws", label: "Workshop", value: (r) => lname(r, "workshopid") || "Main conference" },
+          { key: "travel", label: "Travel", value: (r) => (r.amp_needstravel ? "Needs travel" : "No travel") },
+        ]}
         actions={canEdit && <Button size="small" onClick={() => setNewPerson(true)}>New person</Button>}
-        empty="No speakers yet. Invite people from the Instructor / Speaker list."
+        empty="No speakers yet. Invite people from People."
         columns={[
-          { key: "n", label: "Person", render: (r) => lname(r, "instructorid") || r.amp_name },
+          { key: "n", label: "Person", render: (r) => <RecordLink to={lid(r, "personid") && `/people/${lid(r, "personid")}`}>{lname(r, "personid") || r.amp_name}</RecordLink> },
           { key: "r", label: "Role", render: (r) => lbl("facultyrole", r.amp_role) },
           { key: "s", label: "Status", render: (r) => <StatusBadge value={lbl("confirmationstatus", r.amp_confirmationstatus)} /> },
           { key: "w", label: "Workshop", render: (r) => lname(r, "workshopid") },
@@ -139,16 +146,17 @@ function SpeakersPanel({ cb, canEdit }: PanelProps) {
           { key: "f", label: "Fee", render: (r) => (r.amp_fee ? money(cb.program, r.amp_fee) : "") },
         ]}
         form={{
-          only: ["instructorid", "role", "workshopid", "needstravel", "fee"], required: ["role"],
-          labels: { instructorid: "Person (existing Instructor / Speaker)" },
+          only: ["personid", "role", "workshopid", "needstravel", "fee"], required: ["role"],
+          labels: { personid: "Person (from People)" },
           lookupFilters: { workshopid: ofProgram(cb) },
-          extraValidate: (v) => (v.instructorid && cb.faculty.some((f) => lid(f, "instructorid") === v.instructorid.id) ? "This person is already on the conference." : undefined),
+          extraValidate: (v) => (v.personid && cb.faculty.some((f) => lid(f, "personid") === v.personid.id) ? "This person is already on the conference." : undefined),
           fixed: { ...childFixed(cb.program), amp_confirmationstatus: C("confirmationstatus", "Invited") },
-          transform: (p, v) => ({ ...p, amp_name: `${v.instructorid?.name ?? "Person"} · ${lbl("facultyrole", v.role) || "Speaker"}` }),
+          transform: (p, v) => ({ ...p, amp_name: `${v.personid?.name ?? "Person"} · ${lbl("facultyrole", v.role) || "Speaker"}` }),
           submit: async (payload) => { const r = await create("programinstructor", payload); await ensureGuest(cb, payload); return r; },
         }} />
       {open && <FacultyDialog cb={cb} row={open} canEdit={canEdit} onClose={() => setOpen(null)} />}
-      <EntityDialog open={newPerson} title="New Instructor / Speaker" table="instructor" only={["name", "title", "organization", "email", "phone", "specialtyid"]}
+      <EntityDialog open={newPerson} title="New speaker" table="person" only={["name", "title", "organization", "email", "phone", "specialtyid"]}
+        fixed={{ amp_persontypes: String(C("persontype", "Speaker")) }}
         onClose={() => setNewPerson(false)} onSaved={() => refresh()} />
     </>
   );
@@ -161,6 +169,14 @@ function ProgramPanel({ cb, canEdit }: PanelProps) {
   const confirmed = (r: Rec) => ofProgram(cb)(r) && lbl("confirmationstatus", r.amp_confirmationstatus) === "Confirmed";
   return (
     <Crud title="Agenda" table="deliverysession" rows={rows} canEdit={canEdit} addLabel="Add session" empty="No sessions yet. Set the conference days in Venue first if you want to group by day."
+      search={(r) => [r.amp_name, r.amp_hall, lname(r, "programinstructorid")].join(" ")}
+      filters={[
+        { key: "day", label: "Day", value: (r) => dayOf(r)?.amp_label },
+        { key: "type", label: "Type", value: (r) => lname(r, "sessiontypeid") },
+        { key: "hall", label: "Hall", value: (r) => r.amp_hall },
+        { key: "speaker", label: "Speaker", value: (r) => lname(r, "programinstructorid") },
+        { key: "ws", label: "Workshop", value: (r) => lname(r, "workshopid") || "Main conference" },
+      ]}
       columns={[
         { key: "d", label: "Day", render: (r) => (dayOf(r) ? `${dayOf(r)!.amp_label ?? ""} ${fmtDate(String(dayOf(r)!.amp_date).slice(0, 10))}` : "—") },
         { key: "t", label: "Time", render: (r) => `${r.amp_start ? new Date(r.amp_start).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""}–${r.amp_end ? new Date(r.amp_end).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""}` },
@@ -240,7 +256,7 @@ function PermitPanel({ cb, canEdit, type }: PanelProps & { type: "Accreditation"
         {status !== "Rejected" && status !== "Obtained" && <Button disabled={busy} onClick={() => run(async () => { await setPermitStatus(cb, permit, "Rejected"); await refresh(); })}>Rejected</Button>}
         {status === "Rejected" && <Button disabled={busy} onClick={() => run(async () => { await setPermitStatus(cb, permit, "Submitted"); await refresh(); })}>Resubmit</Button>}
       </>}>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(160px,1fr))", gap: 12 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(160px, 100%), 1fr))", gap: 12 }}>
         <KV label="Submitted on" value={fmtDate(permit.amp_submittedon)} /><KV label="Paid on" value={fmtDate(permit.amp_paidon)} /><KV label="Obtained on" value={fmtDate(permit.amp_obtainedon)} />
       </div>
       <EntityForm table="permit" record={permit} only={["issuingbodyid", ...(type === "Accreditation" ? ["hours"] : []), "fee", "reference"]} readOnly={!canEdit}
@@ -264,7 +280,7 @@ function SponsorDialog({ cb, row, canEdit, onClose }: { cb: ConfBundle; row: Rec
     <Dialog open onOpenChange={(_, d) => !d.open && onClose()}>
       <DialogSurface style={{ maxWidth: 900, width: "95vw" }}>
         <DialogBody>
-          <DialogTitle>{lname(row, "accountid") || row.amp_name}</DialogTitle>
+          <DialogTitle>{lname(row, "sponsorid") || row.amp_name}</DialogTitle>
           <DialogContent>
             {lockBooth && <Text block style={{ color: tokens.colorPaletteDarkOrangeForeground1, marginBottom: 8 }}>Booth size is locked until the agreed venue has exhibition area dimensions.</Text>}
             <EntityForm table="sponsorship" record={row} only={["sponsorpackageid", "boothwidth", "boothdepth", "needspower", "amountreceived"]}
@@ -285,7 +301,7 @@ function SponsorDialog({ cb, row, canEdit, onClose }: { cb: ConfBundle; row: Rec
       </DialogSurface>
     </Dialog>
       <ActivityDialog open={logging} onClose={() => setLogging(false)} program={cb.program} regarding={{ kind: "sponsorship", id: row.amp_sponsorshipid }}
-        title={`Activity with ${lname(row, "accountid")}`} onLogged={() => onClose()} />
+        title={`Activity with ${lname(row, "sponsorid")}`} onLogged={() => onClose()} />
     </>
   );
 }
@@ -299,7 +315,7 @@ function SponsorsPanel({ cb, canEdit }: PanelProps) {
   confirmed.forEach((x) => { if (x.amp_confirmedon) { const w = weekOf(String(x.amp_confirmedon).slice(0, 10)); byWeek.set(w, (byWeek.get(w) ?? 0) + Number(x.amp_amount ?? 0)); } });
   return (
     <>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(170px,1fr))", gap: 12 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(170px, 100%), 1fr))", gap: 12 }}>
         <Stat label="Sponsors" value={cb.sponsorships.length} />
         <Stat label="Confirmed" value={confirmed.length} tone="success" />
         <Stat label="Confirmed amount" value={money(cb.program, total)} />
@@ -307,9 +323,17 @@ function SponsorsPanel({ cb, canEdit }: PanelProps) {
         <Stat label="Still open" value={cb.sponsorships.filter((x) => !["Confirmed", "Declined"].includes(lbl("sponsorshipstatus", x.amp_sponsorshipstatus))).length} tone="warning" />
       </div>
       <Crud title="Sponsors" table="sponsorship" rows={cb.sponsorships} canEdit={canEdit} addLabel="Add sponsor" onRow={setOpen}
+        search={(r) => [lname(r, "sponsorid"), r.amp_name].join(" ")}
+        filters={[
+          { key: "status", label: "Status", value: (r) => lbl("sponsorshipstatus", r.amp_sponsorshipstatus) },
+          { key: "src", label: "Source", value: (r) => lbl("sponsorshipsource", r.amp_source) },
+          { key: "pkg", label: "Package", value: (r) => lname(r, "sponsorpackageid") },
+          { key: "booth", label: "Booth", value: (r) => (r.amp_boothx != null ? "Placed on floor plan" : r.amp_boothwidth ? "Size set, not placed" : "No booth size") },
+          { key: "conf", label: "Confirmed on", kind: "date", value: (r) => r.amp_confirmedon },
+        ]}
         empty="No sponsors yet. Sponsors from earlier conferences are loaded when a conference is created."
         columns={[
-          { key: "a", label: "Sponsor", render: (r) => lname(r, "accountid") },
+          { key: "a", label: "Sponsor", render: (r) => <RecordLink to={lid(r, "sponsorid") && `/people/${lid(r, "sponsorid")}`}>{lname(r, "sponsorid")}</RecordLink> },
           { key: "s", label: "Status", render: (r) => <StatusBadge value={lbl("sponsorshipstatus", r.amp_sponsorshipstatus)} /> },
           { key: "src", label: "Source", render: (r) => lbl("sponsorshipsource", r.amp_source) },
           { key: "p", label: "Package", render: (r) => lname(r, "sponsorpackageid") },
@@ -318,16 +342,16 @@ function SponsorsPanel({ cb, canEdit }: PanelProps) {
           { key: "b", label: "Booth (m)", render: (r) => (r.amp_boothwidth ? `${r.amp_boothwidth} × ${r.amp_boothdepth}` : "") },
         ]}
         form={{
-          only: ["accountid", "sponsorpackageid"], labels: { accountid: "Sponsor company" }, lookupFilters: { sponsorpackageid: ofProgram(cb) },
-          extraValidate: (v) => (v.accountid && cb.sponsorships.some((x) => lid(x, "accountid") === v.accountid.id) ? "This sponsor is already on the conference." : undefined),
+          only: ["sponsorid", "sponsorpackageid"], labels: { sponsorid: "Sponsor" }, lookupFilters: { sponsorpackageid: ofProgram(cb) },
+          extraValidate: (v) => (v.sponsorid && cb.sponsorships.some((x) => lid(x, "sponsorid") === v.sponsorid.id) ? "This sponsor is already on the conference." : undefined),
           fixed: { ...childFixed(cb.program), amp_source: C("sponsorshipsource", "New"), amp_sponsorshipstatus: C("sponsorshipstatus", "Not contacted") },
-          transform: (p, v) => ({ ...p, amp_name: `${v.accountid?.name ?? "Sponsor"}` }),
+          transform: (p, v) => ({ ...p, amp_name: `${v.sponsorid?.name ?? "Sponsor"}` }),
         }} />
       <Section title="Confirmed amount by week">
         <DataTable rows={[...byWeek.entries()].sort().map(([w, n]) => ({ w, n }))} rowKey={(r) => r.w} empty="Nothing confirmed yet."
           columns={[{ key: "w", label: "Week of", render: (r) => fmtDate(r.w) }, { key: "n", label: "Confirmed", render: (r) => money(cb.program, r.n) }]} />
       </Section>
-      <Crud title="Packages" table="sponsorpackage" rows={cb.packages} canEdit={canEdit} addLabel="Add package" empty="No packages yet. TODO(BIZ): packages, prices and booth sizes."
+      <Crud title="Packages" table="sponsorpackage" rows={cb.packages} canEdit={canEdit} addLabel="Add package" empty="No packages yet. Add a package with its price and booth size." /* TODO(BIZ): packages, prices and booth sizes */
         columns={[
           { key: "n", label: "Package", render: (r) => r.amp_name }, { key: "p", label: "Price", render: (r) => money(cb.program, r.amp_price) },
           { key: "b", label: "Booth area (m)", render: (r) => (r.amp_boothwidth ? `${r.amp_boothwidth} × ${r.amp_boothdepth}` : "") },
@@ -348,7 +372,7 @@ function RegistrationPanel({ cb, canEdit }: PanelProps) {
   const pct = (n: number) => (cap ? `${Math.round((n / cap) * 100)}% of ${cap}` : "No target capacity");
   return (
     <>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(170px,1fr))", gap: 12 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(170px, 100%), 1fr))", gap: 12 }}>
         <Stat label="Registered" value={t.registered} hint={pct(t.registered)} />
         <Stat label="Paid" value={cb.registrations.filter((r) => lbl("registrationpaymentstatus", r.amp_paymentstatus) === "Paid").length} />
         <Stat label="Present" value={t.present} hint={pct(t.present)} tone="success" />
@@ -389,7 +413,7 @@ function VenueDialog({ cb, row, canEdit, onClose }: { cb: ConfBundle; row: Rec; 
         <DialogBody>
           <DialogTitle>{row.amp_name} <StatusBadge value={status} /></DialogTitle>
           <DialogContent>
-            <EntityForm table="venueoption" record={row} only={["name", "accountid", "contactid", "price", "hallwidth", "halldepth", "expowidth", "expodepth", "sockets", "optionstatus"]}
+            <EntityForm table="venueoption" record={row} only={["name", "venueid", "contactpersonid", "price", "hallwidth", "halldepth", "expowidth", "expodepth", "sockets", "optionstatus"]}
               labels={{ sockets: "Power socket positions — JSON list of [x, y] in metres, e.g. [[0,5],[20,5]]" }} readOnly={!canEdit}
               extraValidate={(v) => { try { if (v.sockets) JSON.parse(v.sockets); return undefined; } catch { return "Socket positions must be a JSON list such as [[0,5],[20,5]]."; } }}
               onSaved={() => refresh()} />
@@ -414,22 +438,20 @@ function VenuePanel({ cb, canEdit }: PanelProps) {
   const [open, setOpen] = useState<Rec | null>(null);
   return (
     <>
-      <Crud title="Conference days" table="eventday" rows={cb.eventdays} canEdit={canEdit} addLabel="Add day" empty="No days yet. Days are specific dates, not a range."
-        columns={[{ key: "d", label: "Date", render: (r) => fmtDate(String(r.amp_date).slice(0, 10)) }, { key: "l", label: "Label", render: (r) => r.amp_label ?? "" }]}
-        form={{
-          only: ["date", "label"], fixed: bind("programid", "program", cb.program.amp_programid),
-          extraValidate: (v) => (cb.eventdays.some((d) => String(d.amp_date).slice(0, 10) === v.date) ? "This date is already a conference day." : undefined),
-          transform: (p, v) => ({ ...p, amp_name: `${cb.program.amp_programcode ?? ""} ${v.label || v.date}`.trim() }),
-        }} />
       <Crud title="Venue options" table="venueoption" rows={cb.venueoptions} canEdit={canEdit} addLabel="Add venue option" onRow={setOpen}
         columns={[
-          { key: "n", label: "Option", render: (r) => r.amp_name }, { key: "v", label: "Venue", render: (r) => lname(r, "accountid") },
-          { key: "c", label: "Contact", render: (r) => lname(r, "contactid") }, { key: "p", label: "Price", render: (r) => money(cb.program, r.amp_price) },
+          { key: "n", label: "Option", render: (r) => r.amp_name }, { key: "v", label: "Venue", render: (r) => <RecordLink to={lid(r, "venueid") && `/venues/${lid(r, "venueid")}`}>{lname(r, "venueid")}</RecordLink> },
+          { key: "c", label: "Contact", render: (r) => lname(r, "contactpersonid") }, { key: "p", label: "Price", render: (r) => money(cb.program, r.amp_price) },
           { key: "h", label: "Hall (m)", render: (r) => (r.amp_hallwidth ? `${r.amp_hallwidth} × ${r.amp_halldepth}` : "") },
           { key: "e", label: "Exhibition (m)", render: (r) => (r.amp_expowidth ? `${r.amp_expowidth} × ${r.amp_expodepth}` : "") },
           { key: "s", label: "Status", render: (r) => <StatusBadge value={lbl("venueoptionstatus", r.amp_optionstatus)} /> },
         ]}
-        form={{ only: ["name", "accountid", "contactid", "price", "hallwidth", "halldepth", "expowidth", "expodepth"], fixed: { ...childFixed(cb.program), amp_optionstatus: C("venueoptionstatus", "Considering") } }} />
+        form={{
+          only: ["name", "venueid", "contactpersonid", "price", "hallwidth", "halldepth", "expowidth", "expodepth"], required: ["venueid"],
+          labels: { contactpersonid: "Contact person (blank = the venue's)" },
+          fixed: { ...childFixed(cb.program), amp_optionstatus: C("venueoptionstatus", "Considering") },
+          submit: (payload) => createVenueOption(payload),
+        }} />
       <Section title="Target capacity">
         <Text size={200}>No capacity limit: target capacity drives catering, badges, giveaways and production quantities and never blocks a registration.</Text>
         <EntityForm table="program" record={cb.program} only={["targetcapacity", "city"]} readOnly={!canEdit} onSaved={() => undefined} />
@@ -446,7 +468,7 @@ export function budgetLineColumns(cb: ConfBundle) {
     { key: "n", label: "Item", render: (r: Rec) => <span style={doneStyle(r)}>{lineDone(r) ? "✔ " : "○ "}{r.amp_name}</span> },
     { key: "c", label: "Category", render: (r: Rec) => lname(r, "costcategoryid") },
     { key: "w", label: "Workshop", render: (r: Rec) => lname(r, "workshopid") },
-    { key: "v", label: "Vendor", render: (r: Rec) => lname(r, "vendorid") },
+    { key: "v", label: "Vendor", render: (r: Rec) => <RecordLink to={lid(r, "vendorid") && `/people/${lid(r, "vendorid")}`}>{lname(r, "vendorid")}</RecordLink> },
     { key: "b", label: "Budget", render: (r: Rec) => money(cb.program, r.amp_budgetamount), sortValue: (r: Rec) => Number(r.amp_budgetamount ?? 0) },
     { key: "a", label: "Actual", render: (r: Rec) => (r.amp_actualamount != null ? money(cb.program, r.amp_actualamount) : "—"), sortValue: (r: Rec) => Number(r.amp_actualamount ?? 0) },
     { key: "s", label: "Status", render: (r: Rec) => <StatusBadge value={lbl("linestatus", r.amp_linestatus) || "Planned"} /> },
@@ -475,6 +497,13 @@ function ProductionPanel({ cb, canEdit }: PanelProps) {
   const lines = cb.budgetlines.filter((l) => isProductionLine(cb, l));
   return (
     <Crud title={`Production items (${lines.filter(lineDone).length}/${lines.length} done)`} table="budgetline" rows={lines} canEdit={canEdit} addLabel="Add production item"
+      search={(r) => [r.amp_name, lname(r, "vendorid"), lname(r, "producttypeid")].join(" ")}
+      filters={[
+        { key: "pt", label: "Product type", value: (r) => lname(r, "producttypeid") },
+        { key: "status", label: "Status", value: (r) => lbl("linestatus", r.amp_linestatus) },
+        { key: "done", label: "Done", value: (r) => (lineDone(r) ? "Done" : "Plan only"), order: ["Done", "Plan only"] },
+        { key: "vendor", label: "Vendor", value: (r) => lname(r, "vendorid") },
+      ]}
       empty="No production items yet." columns={budgetLineColumns(cb)} form={budgetLineForm(cb, PRODUCTION_CATEGORIES)} />
   );
 }
@@ -486,7 +515,7 @@ function FloorPlan({ cb, canEdit }: PanelProps) {
   const sockets = parseSockets(ven?.amp_sockets);
   const confirmed = cb.sponsorships.filter((x) => lbl("sponsorshipstatus", x.amp_sponsorshipstatus) === "Confirmed");
   const booths: Booth[] = confirmed.filter((x) => x.amp_boothx != null && x.amp_boothy != null).map((x) => ({
-    id: x.amp_sponsorshipid, name: lname(x, "accountid") || x.amp_name, x: Number(x.amp_boothx), y: Number(x.amp_boothy),
+    id: x.amp_sponsorshipid, name: lname(x, "sponsorid") || x.amp_name, x: Number(x.amp_boothx), y: Number(x.amp_boothy),
     w: Number(x.amp_boothwidth ?? 0), d: Number(x.amp_boothdepth ?? 0), power: !!x.amp_needspower,
   }));
   const [sel, setSel] = useState<string>("");
@@ -499,7 +528,7 @@ function FloorPlan({ cb, canEdit }: PanelProps) {
   const scale = Math.min(720 / W, 420 / D);
   const place = () => run(async () => {
     if (!cur) throw new Error("Choose a sponsor");
-    const b: Booth = { id: cur.amp_sponsorshipid, name: lname(cur, "accountid") || cur.amp_name, x: Number(pos.x), y: Number(pos.y), w: Number(cur.amp_boothwidth ?? 0), d: Number(cur.amp_boothdepth ?? 0), power: !!cur.amp_needspower };
+    const b: Booth = { id: cur.amp_sponsorshipid, name: lname(cur, "sponsorid") || cur.amp_name, x: Number(pos.x), y: Number(pos.y), w: Number(cur.amp_boothwidth ?? 0), d: Number(cur.amp_boothdepth ?? 0), power: !!cur.amp_needspower };
     if (!(b.w > 0 && b.d > 0)) throw new Error("Enter the booth width and depth on the sponsorship first");
     const { errors, warnings } = boothProblems(b, booths, W, D, sockets);
     if (errors.length) throw new Error(errors.join("; "));
@@ -522,11 +551,11 @@ function FloorPlan({ cb, canEdit }: PanelProps) {
       {canEdit && (
         <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
           <Field label="Sponsor">
-            <Dropdown value={cur ? lname(cur, "accountid") || cur.amp_name : ""} selectedOptions={sel ? [sel] : []} onOptionSelect={(_, d) => {
+            <Dropdown value={cur ? lname(cur, "sponsorid") || cur.amp_name : ""} selectedOptions={sel ? [sel] : []} onOptionSelect={(_, d) => {
               const r = confirmed.find((x) => x.amp_sponsorshipid === d.optionValue);
               setSel(d.optionValue ?? ""); setPos({ x: String(r?.amp_boothx ?? ""), y: String(r?.amp_boothy ?? "") });
             }}>
-              {confirmed.map((x) => <Option key={x.amp_sponsorshipid} value={x.amp_sponsorshipid} text={lname(x, "accountid") || x.amp_name}>{`${lname(x, "accountid") || x.amp_name} (${x.amp_boothwidth ?? "?"} × ${x.amp_boothdepth ?? "?"} m)`}</Option>)}
+              {confirmed.map((x) => <Option key={x.amp_sponsorshipid} value={x.amp_sponsorshipid} text={lname(x, "sponsorid") || x.amp_name}>{`${lname(x, "sponsorid") || x.amp_name} (${x.amp_boothwidth ?? "?"} × ${x.amp_boothdepth ?? "?"} m)`}</Option>)}
             </Dropdown>
           </Field>
           <Field label="x (m)"><Input type="number" value={pos.x} onChange={(_, d) => setPos({ ...pos, x: d.value })} style={{ width: 90 }} /></Field>
@@ -545,15 +574,24 @@ function LogisticsPanel(p: PanelProps) {
   return (
     <>
       <FloorPlan {...p} />
-      <Crud title="Guests — travel and accommodation" table="guest" rows={cb.guests} canEdit={canEdit} addLabel="Add guest" empty="No guests. Speakers who need travel are added automatically."
+      <Crud title="Guests and organising team — travel and accommodation" table="guest" rows={cb.guests} canEdit={canEdit} addLabel="Add guest or team member" empty="No guests or organising team yet. Add each one with their role; speakers who need travel are added automatically."
+        search={(r) => [r.amp_name, r.amp_email, r.amp_phone, lname(r, "personid"), r.amp_from, lname(r, "hotelid")].join(" ")}
+        filters={[
+          { key: "role", label: "Role", value: (r) => lbl("guestrole", r.amp_role) },
+          { key: "ticket", label: "Ticket", value: (r) => lbl("ticketstatus", r.amp_ticketstatus) },
+          { key: "hotel", label: "Hotel", value: (r) => lname(r, "hotelid") },
+          { key: "arr", label: "Arrival", kind: "date", value: (r) => r.amp_arrival },
+        ]}
         columns={[
-          { key: "n", label: "Guest", render: (r) => r.amp_name }, { key: "r", label: "Role", render: (r) => lbl("guestrole", r.amp_role) },
+          { key: "n", label: "Name", render: (r) => (lid(r, "personid") ? <RecordLink to={`/people/${lid(r, "personid")}`}>{r.amp_name}</RecordLink> : r.amp_name) }, { key: "r", label: "Role", render: (r) => lbl("guestrole", r.amp_role) },
+          { key: "ph", label: "Phone", render: (r) => r.amp_phone ?? "" },
           { key: "a", label: "Arrival", render: (r) => fmtDate(r.amp_arrival) }, { key: "d", label: "Departure", render: (r) => fmtDate(r.amp_departure) },
           { key: "t", label: "Ticket", render: (r) => <StatusBadge value={lbl("ticketstatus", r.amp_ticketstatus)} /> },
-          { key: "h", label: "Hotel", render: (r) => lname(r, "hotelid") }, { key: "nt", label: "Nights", render: (r) => r.amp_nights ?? "" },
+          { key: "h", label: "Hotel", render: (r) => <RecordLink to={lid(r, "hotelid") && `/venues/${lid(r, "hotelid")}`}>{lname(r, "hotelid")}</RecordLink> }, { key: "nt", label: "Nights", render: (r) => r.amp_nights ?? "" },
         ]}
         form={{
-          only: ["name", "contactid", "role", "from", "arrival", "departure", "transporttypeid", "transportdetails", "ticketstatus", "hotelid", "roomtypeid"],
+          labels: { name: "Full name", personid: "Already in People (optional)" },
+          only: ["name", "role", "email", "phone", "personid", "from", "arrival", "departure", "transporttypeid", "transportdetails", "ticketstatus", "hotelid", "roomtypeid"],
           fixed: bind("programid", "program", cb.program.amp_programid),
           extraValidate: (v) => (v.arrival && v.departure && v.departure < v.arrival ? "Departure cannot be before arrival." : undefined),
           transform: (pl, v) => ({ ...pl, ...(v.arrival && v.departure ? { amp_nights: Math.round((Date.parse(v.departure) - Date.parse(v.arrival)) / 86_400_000) } : {}) }),
@@ -568,16 +606,9 @@ function LogisticsPanel(p: PanelProps) {
 function MarketingPanel({ cb, canEdit }: PanelProps) {
   const p = cb.program;
   const refresh = useRefreshAll();
-  const { dur, elapsed, toDate } = marketingPacing(p);
-  const leads = Number(p.amp_leadsactual ?? 0), regs = Number(p.amp_registrationsactual ?? 0), spend = Number(p.amp_marketingspend ?? 0);
   return (
     <>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(180px,1fr))", gap: 12 }}>
-        <Stat label="Spend to date" value={money(p, spend)} hint={`Target to date ${money(p, toDate(p.amp_marketingbudget))} of ${money(p, p.amp_marketingbudget)}`} />
-        <Stat label="Leads to date" value={leads} hint={`Target to date ${toDate(p.amp_leadtarget)} of ${p.amp_leadtarget ?? "—"}`} tone={leads < toDate(p.amp_leadtarget) ? "warning" : "success"} />
-        <Stat label="Registrations (Marketing)" value={regs} hint={`Target to date ${toDate(p.amp_registrationtarget)} of ${p.amp_registrationtarget ?? "—"}`} tone={regs < toDate(p.amp_registrationtarget) ? "warning" : "success"} />
-        <Stat label="Campaign day" value={dur ? `${elapsed} / ${dur}` : "—"} hint={p.amp_marketingactualson ? `Actuals updated ${fmtDate(p.amp_marketingactualson)}` : undefined} />
-      </div>
+      <MarketingStudioMonitor program={p} />
       <Section title="Campaign">
         <EntityForm table="program" record={p} readOnly={!canEdit}
           only={["campaignname", "marketingbudget", "leadtarget", "registrationtarget", "campaignstartdate", "campaigndurationdays"]}
@@ -587,7 +618,7 @@ function MarketingPanel({ cb, canEdit }: PanelProps) {
         <EntityForm table="program" record={p} readOnly={!canEdit}
           only={["marketingspend", "leadsactual", "registrationsactual", "unlinkedleads", "marketingactualson"]}
           onSaved={() => refresh()} />
-        <Text size={200}>These figures will be filled automatically from the Marketing app once its tables are linked to the program (TODO(DEV)).</Text>
+        <Text size={200}>These figures will be filled automatically from the Marketing app once its tables are linked to the program.</Text>{/* TODO(DEV): Marketing app flow */}
       </Section>
     </>
   );
@@ -601,7 +632,7 @@ function ClosePanel({ cb, canEdit }: PanelProps) {
   const html = () => closingReportHtml(cb);
   return (
     <>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(170px,1fr))", gap: 12 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(170px, 100%), 1fr))", gap: 12 }}>
         <Stat label="Revenue" value={money(cb.program, t.revenue)} hint={cb.program.amp_targetrevenue ? `Target ${money(cb.program, cb.program.amp_targetrevenue)}` : undefined} />
         <Stat label="Actual cost" value={money(cb.program, t.actual)} hint={`Budget ${money(cb.program, t.budget)}`} />
         <Stat label="Partner share" value={money(cb.program, t.share)} />

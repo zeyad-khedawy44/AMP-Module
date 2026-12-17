@@ -18,8 +18,8 @@ export function SetupScreen({ fullName }: { fullName: string }) {
         <Text size={700} weight="semibold">Set up Andalusia Academy WMS</Text>
         <Text>
           Welcome{fullName ? `, ${fullName}` : ""}. The Academy tables are empty. Setup loads the default configuration from the
-          specification: the 8 lifecycle stages, the 20 Positions with their modules and core actions, and the standard master data
-          (program types, regions, payment methods, visit types). You can edit all of it later in Administration.
+          specification: the 8 lifecycle stages and the standard master data
+          (program types, regions, payment methods, visit types). You can edit all of it later in Master data.
         </Text>
         {msg && <MessageBar><MessageBarBody>{msg}</MessageBarBody></MessageBar>}
         {err && <MessageBar intent="error"><MessageBarBody>{err}</MessageBarBody></MessageBar>}

@@ -23,7 +23,6 @@ export interface Amp_improvementactionsBase {
   amp_duedate: string;
   amp_improvementactionid: string;
   amp_name: string;
-  "amp_ownerpositionid@odata.bind": string;
   "amp_programid@odata.bind": string;
   importsequencenumber?: number;
   overriddencreatedon?: string;
@@ -37,7 +36,6 @@ export interface Amp_improvementactionsBase {
 
 export interface Amp_improvementactions extends Amp_improvementactionsBase {
   amp_actionstatusname?: string;
-  amp_ownerpositionidname?: string;
   amp_programidname?: string;
   createdbyname?: string;
   createdbyyominame: string;
@@ -55,8 +53,6 @@ export interface Amp_improvementactions extends Amp_improvementactionsBase {
   statecodename?: string;
   statuscodename?: string;
   versionnumber?: number;
-  amp_ownerpositionid?: object;
-  _amp_ownerpositionid_value?: string;
   amp_programid?: object;
   _amp_programid_value?: string;
   createdby?: object;

@@ -1,11 +1,11 @@
 // Conference lifecycle engine (CLAUDE.md §3.3, §4, §8). Same tables as the Academy; rows carry amp_entity = Conference.
 // Stages open by prerequisites (gate mode "Prerequisites"), not in strict order. Academy behaviour is untouched.
 // Server-side enforcement (plug-ins / flows) is still to come — see CLAUDE.md §8; the app mirrors the rules and messages.
-import { create, list, q, update } from "../dv";
+import { create, list, q, remove, update } from "../dv";
 import { bind, C, choiceLabel, lid, v, type Rec, type TableName } from "../model";
 import type { Session } from "../session";
 import { closeAssignments, createAssignment, notifyUser, RuleError, type AssignmentSpec, type Check, type Ref } from "../workflow";
-import { CONF_STAGES, COUNTRY_CURRENCY, CPOS, PRODUCTION_CATEGORIES } from "./config";
+import { CONF_STAGES, COUNTRY_CURRENCY, PRODUCTION_CATEGORIES } from "./config";
 
 const fail = (msg: string): never => { throw new RuleError(msg); };
 const nowIso = () => new Date().toISOString();
@@ -73,7 +73,12 @@ export async function currencyId(iso: string): Promise<string> {
 }
 export const currencyBind = (program: Rec): Rec =>
   program?._transactioncurrencyid_value ? { "transactioncurrencyid@odata.bind": `/transactioncurrencies(${program._transactioncurrencyid_value})` } : {};
-export const currencyCode = (program: Rec | undefined) => String(program?.["_transactioncurrencyid_value@OData.Community.Display.V1.FormattedValue"] ?? "");
+// Dataverse returns the currency's name ("Egyptian Pound"); amounts show the short code instead.
+const CURRENCY_CODES: Record<string, string> = { "egyptian pound": "EGP", "saudi riyal": "SAR", "us dollar": "USD", euro: "EUR" };
+export const currencyCode = (program: Rec | undefined) => {
+  const name = String(program?.["_transactioncurrencyid_value@OData.Community.Display.V1.FormattedValue"] ?? "");
+  return CURRENCY_CODES[name.toLowerCase()] ?? name;
+};
 /** Fixed payload for a child record of the conference: program + its currency (money never crosses currencies). */
 export const childFixed = (program: Rec): Rec => ({ ...bind("programid", "program", program.amp_programid), ...currencyBind(program) });
 export const money = (program: Rec | undefined, n: number | null | undefined) =>
@@ -134,7 +139,6 @@ export function confStageChecks(cb: ConfBundle, seq: number): Check[] {
       const ven = agreedVenue(cb);
       return [
         ck("Venue agreed", !!ven && lbl("venueoptionstatus", ven.amp_optionstatus) === "Agreed"),
-        ck("Conference days set", cb.eventdays.length > 0),
         ck("Hall and exhibition dimensions entered", !!ven && num(ven.amp_hallwidth) > 0 && num(ven.amp_halldepth) > 0 && num(ven.amp_expowidth) > 0 && num(ven.amp_expodepth) > 0),
       ];
     }
@@ -182,21 +186,21 @@ export const confStageProgress = (cb: ConfBundle, seq: number) => {
 
 // ---- Assignments opened when a stage becomes Active ----------------------------------
 const STAGE_ASSIGNMENTS: Record<number, Omit<AssignmentSpec, "stage" | "entity">[]> = {
-  2: [{ position: CPOS.SCI, action: "Invite speakers and board members and record each answer", key: "c2:speakers" }],
-  3: [{ position: CPOS.SCI, action: "Build the conference agenda", key: "c3:program" }],
-  4: [{ position: CPOS.SCI, action: "Define the workshops, or mark 'no workshops'", key: "c4:workshops" }],
-  5: [{ position: CPOS.SCI, action: "Submit the accreditation and record its status", key: "c5:accreditation", dueDays: 15 }],
-  6: [{ position: CPOS.SPON, action: "Contact every sponsor until Confirmed or Declined", key: "c6:sponsors", dueDays: 20 }],
-  7: [{ position: CPOS.REG, action: "Set the price list and open registration", key: "c7:registration" }],
-  8: [{ position: CPOS.VEN, action: "Agree the venue, set the conference days and enter the dimensions", key: "c8:venue", dueDays: 10 }],
-  9: [{ position: CPOS.VEN, action: "Apply for the licence and record its status", key: "c9:licence", dueDays: 15 }],
-  10: [{ position: CPOS.PROD, action: "Order the production items and mark each line done", key: "c10:production", dueDays: 15 }],
-  11: [{ position: CPOS.VEN, action: "Place sponsors on the floor plan and complete guest travel", key: "c11:logistics", dueDays: 10 }],
+  2: [{ action: "Invite speakers and board members and record each answer", key: "c2:speakers" }],
+  3: [{ action: "Build the conference agenda", key: "c3:program" }],
+  4: [{ action: "Define the workshops, or mark 'no workshops'", key: "c4:workshops" }],
+  5: [{ action: "Submit the accreditation and record its status", key: "c5:accreditation", dueDays: 15 }],
+  6: [{ action: "Contact every sponsor until Confirmed or Declined", key: "c6:sponsors", dueDays: 20 }],
+  7: [{ action: "Set the price list and open registration", key: "c7:registration" }],
+  8: [{ action: "Agree the venue, set the conference days and enter the dimensions", key: "c8:venue", dueDays: 10 }],
+  9: [{ action: "Apply for the licence and record its status", key: "c9:licence", dueDays: 15 }],
+  10: [{ action: "Order the production items and mark each line done", key: "c10:production", dueDays: 15 }],
+  11: [{ action: "Place sponsors on the floor plan and complete guest travel", key: "c11:logistics", dueDays: 10 }],
   12: [
-    { position: "Marketing Account Manager", action: "Run the marketing campaign until the event", key: "c12:marketing", dueDays: 30 },
-    { position: "Studio Account Manager", action: "Deliver the studio items for the event", key: "c12:studio", dueDays: 30 },
+    { action: "Run the marketing campaign until the event", key: "c12:marketing", dueDays: 30 },
+    { action: "Deliver the studio items for the event", key: "c12:studio", dueDays: 30 },
   ],
-  13: [{ position: "Finance — PMB", action: "Pay every line, settle the partner share and issue the closing report", key: "c13:close", dueDays: 15 }],
+  13: [{ action: "Pay every line, settle the partner share and issue the closing report", key: "c13:close", dueDays: 15 }],
 };
 
 /** Open every Upcoming stage whose prerequisites are all closed; create its assignments. */
@@ -224,7 +228,6 @@ async function syncProgramProgress(cb: ConfBundle) {
 }
 
 export async function completeConfStage(s: Session, ref: Ref, cb: ConfBundle, seq: number) {
-  if (!s.isConfManager) fail("Stage completion is restricted to the Conference Manager");
   if (isClosed(cb)) fail("This conference is closed");
   const row = stageRow(cb, seq);
   if (!row) fail("Stage not found");
@@ -245,14 +248,15 @@ export async function completeConfStage(s: Session, ref: Ref, cb: ConfBundle, se
 }
 
 // ---- Create a conference from a partner's Yes (CLAUDE.md §4.1, rule 1–2) ----------------
-export interface NewConference { name: string; country: "Egypt" | "KSA"; city?: string; specialtyId?: string; startdate?: string; enddate?: string; targetcapacity?: number; currency?: string }
+/** days = the conference days picked on the calendar (YYYY-MM-DD); start / end dates are derived from them. */
+export interface NewConference { name: string; country: "Egypt" | "KSA"; city?: string; specialtyId?: string; days: string[]; targetcapacity?: number; currency?: string }
 
 export async function createConference(s: Session, ref: Ref, partner: Rec, yesActivity: Rec, input: NewConference): Promise<string> {
-  if (!s.confHas(CPOS.PART)) fail("Only the Partnerships Officer or Conference Manager can create a conference");
   if (lbl("activityoutcome", yesActivity.amp_activityoutcome) !== "Yes" || lid(yesActivity, "partnerid") !== partner.amp_partnerid) fail("A conference can only be created from a partner activity with outcome Yes");
   if (lid(yesActivity, "programid")) fail("This Yes is already linked to a conference");
   if (!filled(input.name)) fail("Conference name is required");
-  if (input.startdate && input.enddate && input.enddate < input.startdate) fail("Program end date cannot be before start date");
+  if (!input.days?.length) fail("Select the conference days on the calendar");
+  const days = [...new Set(input.days)].sort();
   if (ref.stages.length !== 13) fail("The conference stages are not configured yet. Ask the administrator to load the conference configuration");
   const iso = input.currency || COUNTRY_CURRENCY[input.country] || "EGP";
   const program = await create("program", {
@@ -261,8 +265,8 @@ export async function createConference(s: Session, ref: Ref, partner: Rec, yesAc
     amp_country: C("country", input.country),
     amp_city: input.city || null,
     ...(input.specialtyId ? bind("specialtyid", "masterdata", input.specialtyId) : {}),
-    amp_startdate: input.startdate || null,
-    amp_enddate: input.enddate || null,
+    amp_startdate: days[0],
+    amp_enddate: days[days.length - 1],
     amp_targetcapacity: input.targetcapacity ?? null,
     amp_objective: `Conference with ${partner.amp_name}`,
     amp_campaignname: input.name.trim(), // campaign name matches the program so leads attach (§4.11)
@@ -280,6 +284,8 @@ export async function createConference(s: Session, ref: Ref, partner: Rec, yesAc
   });
   const id: string = program.amp_programid;
   const code: string = program.amp_programcode || input.name;
+  // Conference days: one amp_eventday per selected date
+  for (const [i, d] of days.entries()) await create("eventday", { amp_name: `${code} Day ${i + 1}`, amp_label: `Day ${i + 1}`, amp_date: d, ...bind("programid", "program", id) });
   // Link the Yes activity to the conference
   await update("visit", yesActivity.amp_visitid, bind("programid", "program", id));
   // 13 stage rows: stage 1 Completed, the rest Upcoming (activateReady opens those whose prerequisites are met)
@@ -310,14 +316,15 @@ export async function importSponsors(program: Rec) {
   const confProgramIds = (await list("program", { filter: `amp_entity eq ${C("entity", "Conference")} and amp_programid ne ${program.amp_programid}`, select: ["amp_programid"] }))
     .map((p) => p.amp_programid);
   if (!confProgramIds.length) return 0;
-  const earlier = await list("sponsorship", { select: ["_amp_accountid_value", "_amp_programid_value"] });
-  const accounts = [...new Set(earlier.filter((x) => confProgramIds.includes(x._amp_programid_value)).map((x) => x._amp_accountid_value).filter(Boolean))];
-  const have = new Set((await list("sponsorship", { filter: `_amp_programid_value eq ${program.amp_programid}` })).map((x) => x._amp_accountid_value));
+  const earlier = await list("sponsorship", { select: ["_amp_sponsorid_value", "_amp_programid_value"] });
+  const sponsors = [...new Set(earlier.filter((x) => confProgramIds.includes(x._amp_programid_value)).map((x) => x._amp_sponsorid_value).filter(Boolean))];
+  const have = new Set((await list("sponsorship", { filter: `_amp_programid_value eq ${program.amp_programid}` })).map((x) => x._amp_sponsorid_value));
   let n = 0;
-  for (const acc of accounts) {
-    if (have.has(acc)) continue;
+  for (const sp of sponsors) {
+    if (have.has(sp)) continue;
+    const name = earlier.find((x) => x._amp_sponsorid_value === sp)?.["_amp_sponsorid_value@OData.Community.Display.V1.FormattedValue"];
     await create("sponsorship", {
-      amp_name: `${program.amp_programcode ?? program.amp_name} · sponsor`, ...childFixed(program), ...bind("accountid", "account", acc),
+      amp_name: name ?? `${program.amp_programcode ?? program.amp_name} · sponsor`, ...childFixed(program), ...bind("sponsorid", "person", sp),
       amp_source: C("sponsorshipsource", "Earlier events"), amp_sponsorshipstatus: C("sponsorshipstatus", "Not contacted"),
     });
     n++;
@@ -336,16 +343,17 @@ export const integrations: Integrations = {
 };
 
 // ---- Activities with outcome side effects (rule 5) -------------------------------------
-export type Regarding = { kind: "partner" | "faculty" | "sponsorship" | "venueoption"; id: string };
+// "stage" = a general activity logged on a program stage (central activity log, both entities); no side effects.
+export type Regarding = { kind: "partner" | "faculty" | "sponsorship" | "venueoption" | "stage"; id: string };
 const REG_LOOKUP: Record<Regarding["kind"], [string, TableName]> = {
   partner: ["partnerid", "partner"], faculty: ["programinstructorid", "programinstructor"],
-  sponsorship: ["sponsorshipid", "sponsorship"], venueoption: ["venueoptionid", "venueoption"],
+  sponsorship: ["sponsorshipid", "sponsorship"], venueoption: ["venueoptionid", "venueoption"], stage: ["programstageid", "programstage"],
 };
 
 export async function logActivity(program: Rec | undefined, regarding: Regarding, data: Rec) {
   const outcome = lbl("activityoutcome", data.amp_activityoutcome);
   if (!outcome) fail("Choose the outcome: Yes, No or Follow-up");
-  if (!filled(data.amp_name)) fail("Purpose is required");
+  if (!filled(data.amp_name)) fail("Activity Objective/Outcome is required");
   if (outcome === "Follow-up" && !filled(data.amp_followupdate)) fail("Enter the next follow-up date");
   if (regarding.kind === "sponsorship" && outcome === "Yes" && !(num(data.amp_amount) > 0)) fail("Enter the sponsorship amount before closing it as Yes");
   const [short, table] = REG_LOOKUP[regarding.kind];
@@ -368,13 +376,17 @@ export async function logActivity(program: Rec | undefined, regarding: Regarding
 }
 
 /** Latest activity per partner — a partner whose latest outcome is Yes and has no conference shows "Create conference". */
+/** Board split: Retention = an existing client to keep; Acquisition = a new client to win (the default). */
+export const clientType = (partner: Rec): "Acquisition" | "Retention" =>
+  lbl("clienttype", partner.amp_clienttype) === "Retention" || (!partner.amp_clienttype && partner.amp_isreturning) ? "Retention" : "Acquisition";
+export const isRetention = (partner: Rec) => clientType(partner) === "Retention";
+
 export function latestActivity(visits: Rec[], partnerId: string) {
   return visits.filter((x) => lid(x, "partnerid") === partnerId).sort((a, b) => String(b.amp_visitdate ?? b.createdon).localeCompare(String(a.amp_visitdate ?? a.createdon)))[0];
 }
 
 // ---- Venue agreement --------------------------------------------------------------
 export async function agreeVenue(s: Session, cb: ConfBundle, option: Rec) {
-  if (!s.confHas(CPOS.VEN)) fail("This activity belongs to another Position");
   if (!(num(option.amp_expowidth) > 0 && num(option.amp_expodepth) > 0)) fail("Enter the exhibition area dimensions before agreeing the venue");
   for (const o of cb.venueoptions) {
     if (o.amp_venueoptionid !== option.amp_venueoptionid && lbl("venueoptionstatus", o.amp_optionstatus) === "Agreed")
@@ -404,12 +416,52 @@ export async function ensurePermitFeeLine(cb: ConfBundle, permit: Rec) {
   else await create("budgetline", { ...payload, ...childFixed(cb.program), amp_linestatus: C("linestatus", "Planned"), amp_paymentstatus: C("linepaymentstatus", "Unpaid") });
 }
 
+// ---- Conference days ------------------------------------------------------------------
+/** Days that sessions, workshops or scans already use cannot be removed. */
+export const usedDays = (cb: ConfBundle) => cb.eventdays
+  .filter((d) => [...cb.sessions, ...cb.workshops].some((x) => lid(x, "eventdayid") === d.amp_eventdayid))
+  .map((d) => String(d.amp_date).slice(0, 10));
+
+/** Replaces the conference days with the dates picked on the calendar; relabels them Day 1…n and keeps the program's start / end dates in step. */
+export async function setConferenceDays(cb: ConfBundle, picked: string[]) {
+  const days = [...new Set(picked)].sort();
+  if (!days.length) fail("A conference needs at least one day");
+  const dateOf = (d: Rec) => String(d.amp_date).slice(0, 10);
+  const blocked = usedDays(cb).filter((d) => !days.includes(d));
+  if (blocked.length) fail(`Move the sessions or workshops off ${blocked.join(", ")} before removing that day`);
+  const scans = await list("attendancescan", { filter: `_amp_programid_value eq ${cb.program.amp_programid}`, select: ["_amp_eventdayid_value"] });
+  for (const d of cb.eventdays.filter((x) => !days.includes(dateOf(x)))) {
+    if (scans.some((x) => x._amp_eventdayid_value === d.amp_eventdayid)) fail(`${dateOf(d)} already has attendance scans and cannot be removed`);
+    await remove("eventday", d.amp_eventdayid);
+  }
+  const code = cb.program.amp_programcode ?? cb.program.amp_name;
+  for (const [i, d] of days.entries()) {
+    const label = `Day ${i + 1}`;
+    const have = cb.eventdays.find((x) => dateOf(x) === d);
+    if (!have) await create("eventday", { amp_name: `${code} ${label}`, amp_label: label, amp_date: d, ...bind("programid", "program", cb.program.amp_programid) });
+    else if (have.amp_label !== label) await update("eventday", have.amp_eventdayid, { amp_label: label, amp_name: `${code} ${label}` });
+  }
+  await update("program", cb.program.amp_programid, { amp_startdate: days[0], amp_enddate: days[days.length - 1] });
+}
+
+// ---- Venue options: start from the venue's own details -----------------------------------
+/** Creates a venue option; blank dimensions, sockets and contact person are taken from the chosen venue. */
+export async function createVenueOption(payload: Rec) {
+  const id = /\(([^)]+)\)/.exec(String(payload["amp_venueid@odata.bind"] ?? ""))?.[1];
+  if (!id) fail("Choose the venue");
+  const venue = (await list("venue", { filter: `amp_venueid eq ${id}` }))[0];
+  const fill: Rec = {};
+  for (const k of ["amp_hallwidth", "amp_halldepth", "amp_expowidth", "amp_expodepth", "amp_sockets"]) if (payload[k] == null && venue?.[k] != null) fill[k] = venue[k];
+  if (!payload["amp_contactpersonid@odata.bind"] && lid(venue, "contactpersonid")) Object.assign(fill, bind("contactpersonid", "person", lid(venue, "contactpersonid")!));
+  return create("venueoption", { ...payload, ...fill, amp_name: payload.amp_name || venue?.amp_name || "Venue option" });
+}
+
 // ---- Quotations (rule 18) ----------------------------------------------------------
 export async function awardQuotation(quotes: Rec[], quote: Rec, line: Rec) {
   for (const x of quotes) if (x.amp_awarded && x.amp_quotationid !== quote.amp_quotationid) await update("quotation", x.amp_quotationid, { amp_awarded: false });
   await update("quotation", quote.amp_quotationid, { amp_awarded: true });
   await update("budgetline", line.amp_budgetlineid, {
-    ...(lid(quote, "vendorid") ? bind("vendorid", "account", lid(quote, "vendorid")!) : {}),
+    ...(lid(quote, "vendorid") ? bind("vendorid", "person", lid(quote, "vendorid")!) : {}),
     amp_actualamount: num(quote.amp_amount),
     ...(lbl("linestatus", line.amp_linestatus) === "Planned" || !line.amp_linestatus ? { amp_linestatus: C("linestatus", "Quoted") } : {}),
   });
@@ -503,22 +555,13 @@ export function feeFor(cb: ConfBundle, categoryId: string | undefined, workshopI
   return num(row?.amp_fee);
 }
 
-async function findOrCreateContact(fullName: string, email: string, phone?: string) {
-  const found = (await list("contact", { filter: `emailaddress1 eq ${q(email.trim())}`, select: ["contactid", "fullname"], top: 1 }))[0];
-  if (found) return found.contactid as string;
-  const [first, ...rest] = fullName.trim().split(/\s+/);
-  const c = await create("contact", { firstname: rest.length ? first : null, lastname: rest.length ? rest.join(" ") : first, emailaddress1: email.trim(), telephone1: phone || null });
-  return c.contactid as string;
-}
-
 export async function registerAttendee(s: Session, cb: ConfBundle, r: RegistrationInput) {
-  if (!s.confHas(CPOS.REG)) fail("This activity belongs to another Position");
   if (!filled(r.fullName) || !filled(r.email)) fail("Name and email are required");
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(r.email.trim())) fail("Enter a valid email address");
   if (!r.includeConference && !r.workshopIds.length) fail("Book the conference and/or at least one workshop");
   if (!cb.pricelists.length) fail("Set the price list before registering attendees");
-  const contactId = await findOrCreateContact(r.fullName, r.email, r.phone);
-  if (cb.registrations.some((x) => lid(x, "contactid") === contactId)) fail("This person is already registered for this conference");
+  // Attendees stay on the registration (decision 2026-12-16): one registration per email per program.
+  if (cb.registrations.some((x) => String(x.amp_email ?? "").trim().toLowerCase() === r.email.trim().toLowerCase())) fail("This person is already registered for this conference");
   const items: { type: "Conference" | "Workshop"; workshopId: string | null; fee: number }[] = [
     ...(r.includeConference ? [{ type: "Conference" as const, workshopId: null, fee: feeFor(cb, r.categoryId, null) }] : []),
     ...r.workshopIds.map((w) => ({ type: "Workshop" as const, workshopId: w, fee: feeFor(cb, r.categoryId, w) })),
@@ -527,7 +570,7 @@ export async function registerAttendee(s: Session, cb: ConfBundle, r: Registrati
   const paid = num(r.amountPaid);
   const status = due === 0 ? "Complimentary" : paid <= 0 ? "Unpaid" : paid >= due ? "Paid" : "Partly paid";
   const reg = await create("registration", {
-    amp_name: r.fullName.trim(), ...childFixed(cb.program), ...bind("contactid", "contact", contactId),
+    amp_name: r.fullName.trim(), ...childFixed(cb.program),
     amp_email: r.email.trim(), amp_phone: r.phone || null,
     ...(r.categoryId ? bind("categoryid", "masterdata", r.categoryId) : {}),
     ...(r.paymentMethodId ? bind("paymentmethodid", "masterdata", r.paymentMethodId) : {}),
@@ -645,7 +688,6 @@ export function boothProblems(b: Booth, others: Booth[], areaW: number, areaD: n
 
 // ---- Cancel / postpone (rule 21) ------------------------------------------------------
 export async function cancelOrPostpone(s: Session, cb: ConfBundle, action: "Cancelled" | "Postponed", reason: string, newDate?: string) {
-  if (!s.isConfManager) fail("Only the Conference Manager can cancel or postpone a conference");
   if (!filled(reason)) fail("Enter the reason");
   if (action === "Postponed" && !filled(newDate)) fail("Enter the new date for a postponed conference");
   await update("program", cb.program.amp_programid, {

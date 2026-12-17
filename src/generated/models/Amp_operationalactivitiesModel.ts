@@ -14,6 +14,12 @@ export const Amp_operationalactivitiesamp_attendeetype = {
   749320002: 'Mixed'
 } as const;
 export type Amp_operationalactivitiesamp_attendeetype = keyof typeof Amp_operationalactivitiesamp_attendeetype;
+export const Amp_operationalactivitiesamp_deliverymode = {
+  749320000: 'Onsite',
+  749320001: 'Hybrid',
+  749320002: 'Remote'
+} as const;
+export type Amp_operationalactivitiesamp_deliverymode = keyof typeof Amp_operationalactivitiesamp_deliverymode;
 export const Amp_operationalactivitiesamp_instructortype = {
   749320000: 'External',
   749320001: 'Internal'
@@ -46,6 +52,7 @@ export interface Amp_operationalactivitiesBase {
   amp_attendeetype?: Amp_operationalactivitiesamp_attendeetype;
   amp_budget?: number;
   amp_comment?: string;
+  amp_deliverymode?: Amp_operationalactivitiesamp_deliverymode;
   amp_expectedcount?: number;
   amp_fee?: number;
   amp_instructortype?: Amp_operationalactivitiesamp_instructortype;
@@ -55,7 +62,6 @@ export interface Amp_operationalactivitiesBase {
   amp_name?: string;
   amp_openfollowups?: number;
   amp_operationalactivityid: string;
-  "amp_ownerpositionid@odata.bind"?: string;
   "amp_paymentmethodid@odata.bind"?: string;
   "amp_programid@odata.bind": string;
   amp_progress?: number;
@@ -79,10 +85,10 @@ export interface Amp_operationalactivities extends Amp_operationalactivitiesBase
   amp_attendeesubtypeidname?: string;
   amp_attendeetypename?: string;
   amp_budget_base?: number;
+  amp_deliverymodename?: string;
   amp_fee_base?: number;
   amp_instructortypename?: string;
   amp_lanename?: string;
-  amp_ownerpositionidname?: string;
   amp_paymentmethodidname?: string;
   amp_programidname?: string;
   amp_sponsoridname?: string;
@@ -108,8 +114,6 @@ export interface Amp_operationalactivities extends Amp_operationalactivitiesBase
   versionnumber?: number;
   amp_attendeesubtypeid?: object;
   _amp_attendeesubtypeid_value?: string;
-  amp_ownerpositionid?: object;
-  _amp_ownerpositionid_value?: string;
   amp_paymentmethodid?: object;
   _amp_paymentmethodid_value?: string;
   amp_programid?: object;

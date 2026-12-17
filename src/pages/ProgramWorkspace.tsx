@@ -10,31 +10,25 @@ import { bind, C, choiceLabel, entityOf, lid, lname, ownerName, v, type Rec } fr
 import { useSession } from "../lib/session";
 import { activeSeq, completeAssignment, isOverdue, stageChecks, stageProgress, stageStatus, today, type Bundle } from "../lib/workflow";
 import { StagePanel } from "./StagePanels";
+import { StageActivities } from "../components/Activity";
+import { StageRail } from "../components/StageRail";
+import { MarketingStudioMonitor } from "../components/MarketingStudio";
+import { monitorProgress, useMarketingStudio } from "../lib/integrations/marketingStudio";
 
 const STATUS_COLOR: Record<string, string> = { Completed: "#2F7A4D", "N/A": "#8A8886", Active: "", Upcoming: "#C8C6C4" };
 
+/** Rail card number for the Marketing & Studio monitor: not a lifecycle stage, it never blocks completion. */
+export const MONITOR_SEQ = 99;
+
 function LifecycleBar({ b, stages, selected, onSelect }: { b: Bundle; stages: Rec[]; selected: number; onSelect: (n: number) => void }) {
+  const ms = useMarketingStudio(b.program);
+  const mpct = monitorProgress(ms.marketing, ms.studio);
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(8, minmax(110px, 1fr))", gap: 6, overflowX: "auto" }}>
-      {stages.map((d) => {
-        const seq = v(d, "sequence") as number;
-        const st = stageStatus(b, seq);
-        const pct = stageProgress(b, seq);
-        const color = st === "Active" ? tokens.colorBrandBackground : STATUS_COLOR[st] ?? "#C8C6C4";
-        return (
-          <button key={seq} onClick={() => onSelect(seq)} style={{
-            textAlign: "left", border: `2px solid ${selected === seq ? tokens.colorBrandStroke1 : "transparent"}`, borderRadius: 8, padding: "8px 10px",
-            background: tokens.colorNeutralBackground1, cursor: "pointer", boxShadow: tokens.shadow2,
-          }}>
-            <div style={{ height: 5, borderRadius: 3, background: tokens.colorNeutralBackground4, marginBottom: 6 }}>
-              <div style={{ height: 5, width: `${pct}%`, borderRadius: 3, background: color }} />
-            </div>
-            <Text size={200} weight="semibold" block>{seq}. {v(d, "shortname")}</Text>
-            <Text size={100} style={{ color: tokens.colorNeutralForeground3 }}>{st || "—"} · {pct}%</Text>
-          </button>
-        );
-      })}
-    </div>
+    <StageRail selected={selected} onSelect={onSelect} stages={[...stages.map((d) => {
+      const seq = v(d, "sequence") as number;
+      return { seq, name: String(v(d, "shortname") ?? d.amp_name), status: stageStatus(b, seq), pct: stageProgress(b, seq), note: `${stageProgress(b, seq)}%` };
+    }), { seq: MONITOR_SEQ, name: "Marketing & Studio", status: "Monitoring", pct: mpct, note: ms.marketing ? `${ms.marketing.leads} leads` : undefined, mark: "◎",
+      title: "Leads from the Marketing CRM and the Studio event request. Monitoring only; it does not block the lifecycle." }]} />
   );
 }
 
@@ -53,12 +47,12 @@ function Overview({ b }: { b: Bundle }) {
   const seq = activeSeq(b);
   const blockers = [
     ...(seq <= 8 ? stageChecks(b, seq).filter((c) => !c.ok).map((c) => `Stage ${seq}: ${c.label}`) : []),
-    ...b.assignments.filter((a) => choiceLabel("assignmentstatus", a.amp_assignmentstatus) === "Open" && a.amp_duedate < today()).map((a) => `Overdue: ${a.amp_name} (${lname(a, "ownerpositionid")})`),
+    ...b.assignments.filter((a) => choiceLabel("assignmentstatus", a.amp_assignmentstatus) === "Open" && a.amp_duedate < today()).map((a) => `Overdue: ${a.amp_name} (${lname(a, "stagedefinitionid")})`),
     ...b.incidents.filter((i) => choiceLabel("incidentstatus", i.amp_incidentstatus) !== "Resolved").map((i) => `Open incident: ${i.amp_name}`),
   ];
   const team = new Map<string, Rec[]>();
   b.assignments.filter((a) => choiceLabel("assignmentstatus", a.amp_assignmentstatus) === "Open").forEach((a) => {
-    const k = lname(a, "ownerpositionid");
+    const k = lname(a, "stagedefinitionid") || "—";
     team.set(k, [...(team.get(k) ?? []), a]);
   });
   const f = b.rec.finance, lp = b.rec.launchplan;
@@ -83,7 +77,6 @@ function Overview({ b }: { b: Bundle }) {
             <KV label="Dates" value={`${fmtDate(p.amp_startdate)} – ${fmtDate(p.amp_enddate)}`} />
             <KV label="Priority" value={choiceLabel("priority", p.amp_priority)} />
             <KV label="Program owner" value={lname(p, "programownerid") || ownerName(p)} />
-            <KV label="Owner Position" value={lname(p, "ownerpositionid")} />
           </div>
           <KV label="Objective" value={p.amp_objective} />
           <KV label="Demand evidence" value={p.amp_demandevidence} />
@@ -103,7 +96,7 @@ function Overview({ b }: { b: Bundle }) {
         <Section title={`Top blockers (${blockers.length})`}>
           {blockers.length ? <ul style={{ margin: 0, paddingLeft: 18 }}>{blockers.slice(0, 8).map((x) => <li key={x}><Text>{x}</Text></li>)}</ul> : <Text>No blockers.</Text>}
         </Section>
-        <Section title="Team — open work by Position">
+        <Section title="Open work by stage">
           {team.size ? [...team.entries()].map(([pos, list]) => (
             <div key={pos}><Text weight="semibold">{pos}</Text> <Text size={200}>({list.length})</Text>
               <ul style={{ margin: "2px 0 6px", paddingLeft: 18 }}>{list.map((a) => <li key={a.amp_assignmentid}><Text size={200}>{a.amp_name} — due {fmtDate(a.amp_duedate)}</Text></li>)}</ul>
@@ -130,11 +123,11 @@ function TasksTab({ b }: { b: Bundle }) {
           columns={[
             { key: "a", label: "Action", render: (a) => a.amp_name },
             { key: "s", label: "Stage", render: (a) => lname(a, "stagedefinitionid") },
-            { key: "p", label: "Owner Position", render: (a) => lname(a, "ownerpositionid") },
+            { key: "p", label: "Stage", render: (a) => lname(a, "stagedefinitionid") },
             { key: "d", label: "Due", render: (a) => <span style={{ color: choiceLabel("assignmentstatus", a.amp_assignmentstatus) === "Open" && a.amp_duedate < today() ? tokens.colorPaletteRedForeground1 : undefined }}>{fmtDate(a.amp_duedate)}</span>, sortValue: (a) => a.amp_duedate ?? "" },
             { key: "st", label: "Status", render: (a) => <StatusBadge value={choiceLabel("assignmentstatus", a.amp_assignmentstatus)} /> },
             { key: "c", label: "Completed", render: (a) => a.amp_completedon ? `${fmtDateTime(a.amp_completedon)} · ${lname(a, "completedbyid")}` : "—" },
-            { key: "x", label: "", render: (a) => choiceLabel("assignmentstatus", a.amp_assignmentstatus) === "Open" && s.has(lname(a, "ownerpositionid"))
+            { key: "x", label: "", render: (a) => choiceLabel("assignmentstatus", a.amp_assignmentstatus) === "Open"
               ? <Button size="small" disabled={busy} onClick={() => run(async () => { await completeAssignment(s, a); await refresh(); }, "Assignment completed")}>Complete</Button> : null },
           ]}
         />
@@ -200,7 +193,7 @@ function ActivityTab({ b }: { b: Bundle }) {
       if (s.amp_completedon) e.push({ at: s.amp_completedon, text: `Stage ${s.seq} ${choiceLabel("stagestatus", s.amp_stagestatus)}`, who: lname(s, "completedbyid") });
     });
     b.assignments.forEach((a) => {
-      e.push({ at: a.createdon, text: `Assigned to ${lname(a, "ownerpositionid")}: ${a.amp_name}` });
+      e.push({ at: a.createdon, text: `Assignment opened: ${a.amp_name}` });
       if (a.amp_completedon) e.push({ at: a.amp_completedon, text: `Completed: ${a.amp_name}`, who: lname(a, "completedbyid") });
     });
     b.documents.forEach((d) => e.push({ at: d.createdon, text: `Document added: ${d.amp_name}`, who: ownerName(d) }));
@@ -209,7 +202,7 @@ function ActivityTab({ b }: { b: Bundle }) {
     return e.filter((x) => x.at).sort((a, z) => (a.at < z.at ? 1 : -1));
   }, [b]);
   return (
-    <Section title="Program activity">
+    <Section title="Program history">
       {events.map((x, i) => (
         <div key={i} style={{ display: "flex", gap: 12, padding: "6px 0", borderBottom: `1px solid ${tokens.colorNeutralStroke3}` }}>
           <Text size={200} style={{ width: 140, flexShrink: 0, color: tokens.colorNeutralForeground3 }}>{fmtDateTime(x.at)}</Text>
@@ -251,11 +244,15 @@ export function ProgramWorkspacePage() {
         <Tab value="tasks">Tasks</Tab>
         <Tab value="requirements">Requirements</Tab>
         <Tab value="documents">Documents</Tab>
-        <Tab value="activity">Activity</Tab>
+        <Tab value="activity">History</Tab>
       </TabList>
       {tab === "overview" && <Overview b={b} />}
       {tab === "tasks" && <TasksTab b={b} />}
-      {tab === "requirements" && <StagePanel b={b} ref={ref} seq={sel} />}
+      {tab === "requirements" && sel === MONITOR_SEQ && <MarketingStudioMonitor program={p} />}
+      {tab === "requirements" && sel !== MONITOR_SEQ && <>
+        <StagePanel b={b} ref={ref} seq={sel} />
+        <StageActivities program={p} stage={b.stages.find((x) => x.seq === sel)} visits={b.visits} also={sel === 4 ? (v) => !!lid(v, "activityid") : undefined} />
+      </>}
       {tab === "documents" && <DocumentsTab b={b} />}
       {tab === "activity" && <ActivityTab b={b} />}
     </div>

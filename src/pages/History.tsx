@@ -6,9 +6,8 @@ import { Empty, Loading, PageHeader, Section, StatusBadge, fmtDate, fmtDateTime,
 import { useTable } from "../lib/dv";
 import { programLabel } from "../lib/hooks";
 import { choiceLabel, lname, type Rec } from "../lib/model";
-import { useSession } from "../lib/session";
 import { usePrograms } from "../lib/hooks";
-import { ofEntity, useEntity, useIsManager } from "../lib/entity";
+import { ofEntity, useEntity } from "../lib/entity";
 
 const FV = "@OData.Community.Display.V1.FormattedValue";
 type TabKey = "completed" | "program" | "system";
@@ -31,14 +30,12 @@ function Timeline({ events }: { events: Ev[] }) {
 
 export function HistoryPage() {
   const st = useStyles();
-  const s = useSession();
   const nav = useNavigate();
   const [tab, setTab] = useState<TabKey>("completed");
   const [programId, setProgramId] = useState<string>("");
   const { entity } = useEntity();
-  const isMgr = useIsManager();
   const programs = usePrograms(entity);
-  const tasks = useTable("task", isMgr ? {} : { filter: `_ownerid_value eq ${s.userId}` });
+  const tasks = useTable("task", {});
   const assignments = useTable("assignment");
   const stages = useTable("programstage");
   const documents = useTable("document");
@@ -60,7 +57,7 @@ export function HistoryPage() {
       if (st0.amp_completedon) ev.push({ id: "sc" + st0.amp_programstageid, when: st0.amp_completedon, text: `Stage ${choiceLabel("stagestatus", st0.amp_stagestatus)}: ${name}`, by: lname(st0, "completedbyid"), kind: "Stage" });
     }
     for (const a of A.filter((x) => x._amp_programid_value === pid)) {
-      ev.push({ id: "ac" + a.amp_assignmentid, when: a.createdon, text: `Assignment created for ${a[`_amp_ownerpositionid_value${FV}`] ?? ""}: ${a.amp_name}`, by: a[`_createdby_value${FV}`], kind: "Assignment" });
+      ev.push({ id: "ac" + a.amp_assignmentid, when: a.createdon, text: `Assignment created: ${a.amp_name}`, by: a[`_createdby_value${FV}`], kind: "Assignment" });
       if (a.amp_completedon) ev.push({ id: "ad" + a.amp_assignmentid, when: a.amp_completedon, text: `Assignment ${choiceLabel("assignmentstatus", a.amp_assignmentstatus)}: ${a.amp_name}`, by: lname(a, "completedbyid"), kind: "Assignment" });
     }
     for (const d of (documents.data ?? []).filter((x) => x._amp_programid_value === pid))
@@ -99,7 +96,6 @@ export function HistoryPage() {
             <DataTable rows={doneAssign} rowKey={(a) => a.amp_assignmentid} onRowClick={(a) => nav(`/programs/${a._amp_programid_value}`)} columns={[
               { key: "name", label: "Assignment", render: (a) => a.amp_name },
               { key: "program", label: "Program", render: (a) => lname(a, "programid") },
-              { key: "pos", label: "Position", render: (a) => a[`_amp_ownerpositionid_value${FV}`] },
               { key: "by", label: "Completed by", render: (a) => lname(a, "completedbyid") },
               { key: "on", label: "Completed", render: (a) => fmtDateTime(a.amp_completedon), sortValue: (a) => a.amp_completedon ?? "" },
             ]} empty="No completed assignments yet." />

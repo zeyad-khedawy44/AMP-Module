@@ -69,23 +69,6 @@
           "required": true,
           "maxLength": 500
         },
-        "amp_ownerpositionid": {
-          "type": "string",
-          "title": "Owner Position",
-          "x-ms-dataverse-attribute": "amp_ownerpositionid",
-          "x-ms-dataverse-type": "LookupType",
-          "x-ms-schema-name": "amp_ownerpositionid",
-          "required": true
-        },
-        "amp_ownerpositionidname": {
-          "type": "string",
-          "title": "amp_ownerpositionidname",
-          "x-ms-dataverse-attribute": "amp_ownerpositionidname",
-          "x-ms-dataverse-type": "StringType",
-          "x-ms-schema-name": "amp_ownerpositionidName",
-          "x-ms-read-only": true,
-          "maxLength": 200
-        },
         "amp_programid": {
           "type": "string",
           "title": "Program",
@@ -401,7 +384,6 @@
         "amp_duedate",
         "amp_improvementactionid",
         "amp_name",
-        "amp_ownerpositionid",
         "amp_programid",
         "createdbyyominame",
         "createdonbehalfbyyominame",

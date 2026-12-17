@@ -1,11 +1,11 @@
-import { Button, Dropdown, Option, ProgressBar, Text } from "@fluentui/react-components";
+import { Button, ProgressBar, Text } from "@fluentui/react-components";
 import { Add24Regular } from "@fluentui/react-icons";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { DataTable } from "../components/DataTable";
+import { emptyText, useFilters } from "../components/FilterPane";
 import { EntityDialog } from "../components/EntityForm";
 import { ErrorNote, Loading, PageHeader, StatusBadge, fmtDate, fmtMoney, useAction, useStyles } from "../components/ui";
-import { useTable } from "../lib/dv";
 import { useRefData, useRefreshAll } from "../lib/hooks";
 import { choiceLabel, choiceOptions, lname, type Rec } from "../lib/model";
 import { useSession } from "../lib/session";
@@ -41,46 +41,41 @@ export function NewProgramDialog({ open, onClose, onCreated }: { open: boolean; 
 
 export function ProgramsPage() {
   const st = useStyles();
-  const s = useSession();
   const nav = useNavigate();
   const [params, setParams] = useSearchParams();
   const { data = [], isLoading, error } = usePrograms("Academy", { orderBy: ["createdon desc"] });
   const { ref } = useRefData();
-  const [status, setStatus] = useState<number | null>(null);
-  const [stage, setStage] = useState<string | null>(null);
   const [newOpen, setNewOpen] = useState(params.get("new") === "1");
   const { run } = useAction();
 
-  const rows = useMemo(() => data.filter((p) => (status == null || p.amp_programstatus === status) && (!stage || p._amp_currentstageid_value === stage)), [data, status, stage]);
+  const stageOrder = (ref?.stages ?? []).map((x) => x.amp_name as string);
+  const filters = useFilters<Rec>("programs", data, [
+    { key: "status", label: "Status", value: (r) => choiceLabel("programstatus", r.amp_programstatus), order: choiceOptions("programstatus").map((o) => o.label) },
+    { key: "stage", label: "Stage", value: (r) => lname(r, "currentstageid"), order: stageOrder },
+    { key: "type", label: "Type", value: (r) => lname(r, "programtypeid") },
+    { key: "route", label: "Route", value: (r) => choiceLabel("route", r.amp_route) },
+    { key: "region", label: "Region", value: (r) => lname(r, "regionid") },
+    { key: "specialty", label: "Specialty", value: (r) => lname(r, "specialtyid") },
+    { key: "start", label: "Start date", kind: "date", value: (r) => r.amp_startdate },
+  ], (r) => `${r.amp_programcode} ${r.amp_name} ${lname(r, "programtypeid")}`, { placeholder: "Search code or name" });
+  const rows = filters.rows;
 
   return (
     <div className={st.page}>
       <PageHeader
         title="Programs"
         subtitle="Every Academy program moves through the 8-stage lifecycle."
-        actions={s.canCreateProgram && (
+        actions={(
           <Button appearance="primary" icon={<Add24Regular />} onClick={() => setNewOpen(true)}>New Program</Button>
         )}
       />
-      <div className={st.row}>
-        <Dropdown placeholder="All statuses" value={status == null ? "All statuses" : choiceLabel("programstatus", status)}
-          onOptionSelect={(_, d) => setStatus(d.optionValue ? Number(d.optionValue) : null)}>
-          <Option value="">All statuses</Option>
-          {choiceOptions("programstatus").map((o) => <Option key={o.value} value={String(o.value)}>{o.label}</Option>)}
-        </Dropdown>
-        <Dropdown placeholder="All stages" value={stage ? ref?.stages.find((x) => x.amp_stagedefinitionid === stage)?.amp_name ?? "" : "All stages"}
-          onOptionSelect={(_, d) => setStage(d.optionValue || null)}>
-          <Option value="">All stages</Option>
-          {(ref?.stages ?? []).map((x) => <Option key={x.amp_stagedefinitionid} value={x.amp_stagedefinitionid}>{`${x.amp_sequence}. ${x.amp_name}`}</Option>)}
-        </Dropdown>
-        <Text className={st.muted}>{rows.length} program(s)</Text>
-      </div>
+      {filters.pane}
       {isLoading ? <Loading /> : error ? <ErrorNote error={error} /> : (
         <DataTable<Rec>
           rows={rows}
           rowKey={(r) => r.amp_programid}
           onRowClick={(r) => nav(`/programs/${r.amp_programid}`)}
-          empty={s.canCreateProgram ? "No programs yet. Create the first program request." : "No programs yet."}
+          empty={emptyText(filters.active, "No programs yet. Create the first program request.")}
           columns={[
             { key: "code", label: "Code", render: (r) => r.amp_programcode, sortValue: (r) => r.amp_programcode ?? "" },
             { key: "name", label: "Program", render: (r) => <Text weight="semibold">{r.amp_name}</Text>, sortValue: (r) => r.amp_name },

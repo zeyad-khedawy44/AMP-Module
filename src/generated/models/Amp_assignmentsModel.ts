@@ -36,7 +36,6 @@ export interface Amp_assignmentsBase {
   amp_duedate: string;
   amp_entity: Amp_assignmentsamp_entity;
   amp_name: string;
-  "amp_ownerpositionid@odata.bind": string;
   "amp_programid@odata.bind": string;
   amp_sourceid?: string;
   amp_sourcetable?: string;
@@ -59,7 +58,6 @@ export interface Amp_assignments extends Amp_assignmentsBase {
   amp_completedbyidname?: string;
   amp_completedbyidyominame?: string;
   amp_entityname?: string;
-  amp_ownerpositionidname?: string;
   amp_programidname?: string;
   amp_stagedefinitionidname?: string;
   createdbyname?: string;
@@ -84,8 +82,6 @@ export interface Amp_assignments extends Amp_assignmentsBase {
   _amp_assigneduserid_value?: string;
   amp_completedbyid?: object;
   _amp_completedbyid_value?: string;
-  amp_ownerpositionid?: object;
-  _amp_ownerpositionid_value?: string;
   amp_programid?: object;
   _amp_programid_value?: string;
   amp_stagedefinitionid?: object;

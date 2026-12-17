@@ -3,10 +3,9 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { Empty, Loading, PageHeader, Section, StatusBadge, fmtDate, useStyles } from "../components/ui";
 import { useTable } from "../lib/dv";
 import { programLabel } from "../lib/hooks";
-import { choiceLabel, lname, type Rec } from "../lib/model";
-import { useSession } from "../lib/session";
+import { choiceLabel, lname, personTypes, type Rec } from "../lib/model";
 import { usePrograms } from "../lib/hooks";
-import { ofEntity, useEntity, useIsManager } from "../lib/entity";
+import { ofEntity, useEntity } from "../lib/entity";
 
 interface Hit { id: string; title: string; sub: string; badge?: string; to?: string; href?: string }
 
@@ -31,15 +30,13 @@ function Group({ title, hits }: { title: string; hits: Hit[] }) {
 
 export function SearchPage() {
   const st = useStyles();
-  const s = useSession();
   const [params] = useSearchParams();
   const term = (params.get("q") ?? "").trim().toLowerCase();
   const { entity } = useEntity();
-  const isMgr = useIsManager();
   const programs = usePrograms(entity);
-  const tasks = useTable("task", isMgr ? {} : { filter: `_ownerid_value eq ${s.userId}` });
+  const tasks = useTable("task", {});
   const assignments = useTable("assignment");
-  const instructors = useTable("instructor");
+  const instructors = useTable("person");
   const documents = useTable("document");
   const visits = useTable("visit");
   if (programs.isLoading || tasks.isLoading) return <Loading />;
@@ -50,13 +47,13 @@ export function SearchPage() {
   const taskHits: Hit[] = ofEntity(tasks.data, entity).filter((t) => m(t.amp_name, t.amp_notes))
     .map((t) => ({ id: t.amp_taskid, title: t.amp_name, sub: `Due ${fmtDate(t.amp_duedate)} · ${lname(t, "programid") || choiceLabel("taskproject", t.amp_project)}`, badge: choiceLabel("taskstatus", t.amp_taskstatus), to: "/tasks" }));
   const assignHits: Hit[] = ofEntity(assignments.data, entity).filter((a) => m(a.amp_name, lname(a, "programid")))
-    .map((a: Rec) => ({ id: a.amp_assignmentid, title: a.amp_name, sub: `${lname(a, "programid")} · ${a["_amp_ownerpositionid_value@OData.Community.Display.V1.FormattedValue"] ?? ""}`, badge: choiceLabel("assignmentstatus", a.amp_assignmentstatus), to: `/programs/${a._amp_programid_value}` }));
-  const instHits: Hit[] = (instructors.data ?? []).filter((i) => m(i.amp_name, i.amp_email, lname(i, "specialtyid")))
-    .map((i) => ({ id: i.amp_instructorid, title: i.amp_name, sub: [lname(i, "specialtyid"), choiceLabel("instructorlevel", i.amp_level), i.amp_email].filter(Boolean).join(" · "), badge: choiceLabel("availability", i.amp_availability), to: "/instructors" }));
+    .map((a: Rec) => ({ id: a.amp_assignmentid, title: a.amp_name, sub: lname(a, "programid"), badge: choiceLabel("assignmentstatus", a.amp_assignmentstatus), to: `/programs/${a._amp_programid_value}` }));
+  const instHits: Hit[] = (instructors.data ?? []).filter((i) => m(i.amp_name, i.amp_email, i.amp_organization, lname(i, "specialtyid")))
+    .map((i) => ({ id: i.amp_personid, title: i.amp_name, sub: [personTypes(i).join(", "), i.amp_organization, lname(i, "specialtyid"), i.amp_email].filter(Boolean).join(" · "), to: "/people" }));
   const docHits: Hit[] = (documents.data ?? []).filter((d) => m(d.amp_name, d.amp_notes))
     .map((d) => ({ id: d.amp_documentid, title: d.amp_name, sub: `${choiceLabel("documenttype", d.amp_documenttype)} · ${lname(d, "programid")}`, href: d.amp_url, to: d.amp_url ? undefined : "/documents" }));
-  const visitHits: Hit[] = (visits.data ?? []).filter((x) => m(x.amp_name, lname(x, "contactid"), x.amp_outcome))
-    .map((x) => ({ id: x.amp_visitid, title: x.amp_name, sub: `${lname(x, "contactid")} · ${fmtDate(x.amp_visitdate)}`, badge: choiceLabel("visitstatus", x.amp_visitstatus), to: "/visits" }));
+  const visitHits: Hit[] = (visits.data ?? []).filter((x) => m(x.amp_name, lname(x, "personid"), x.amp_outcome))
+    .map((x) => ({ id: x.amp_visitid, title: x.amp_name, sub: `${lname(x, "personid")} · ${fmtDate(x.amp_visitdate)}`, badge: choiceLabel("visitstatus", x.amp_visitstatus), to: x._amp_programid_value ? `/programs/${x._amp_programid_value}` : "/conf/board" }));
   const total = progHits.length + taskHits.length + assignHits.length + instHits.length + docHits.length + visitHits.length;
 
   return (
@@ -66,9 +63,9 @@ export function SearchPage() {
       <Group title="Programs" hits={progHits} />
       <Group title="Assignments" hits={assignHits} />
       <Group title="Tasks" hits={taskHits} />
-      <Group title="Instructors" hits={instHits} />
+      <Group title="People" hits={instHits} />
       <Group title="Documents" hits={docHits} />
-      <Group title="Visits" hits={visitHits} />
+      <Group title="Activities" hits={visitHits} />
     </div>
   );
 }

@@ -1,18 +1,19 @@
 import {
-  Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Input, Text, tokens,
+  Button, Dialog, Link, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Input, Text, tokens,
 } from "@fluentui/react-components";
 import { Add24Regular, ArrowUpload24Regular } from "@fluentui/react-icons";
+import { Tab, TabList } from "@fluentui/react-components";
 import { useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { DataTable } from "../components/DataTable";
+import { emptyText, useFilters } from "../components/FilterPane";
 import { EntityDialog } from "../components/EntityForm";
 import { Empty, Loading, PageHeader, Section, Stat, StatusBadge, useAction, useStyles } from "../components/ui";
 import { create, update, useTable } from "../lib/dv";
 import { useRefreshAll } from "../lib/hooks";
-import { bind, choiceLabel, choiceOptions, lid, lname, type Rec } from "../lib/model";
-import { useSession } from "../lib/session";
+import { bind, choiceLabel, choiceOptions, choiceValue, isPersonType, lid, lname, personTypes, type Rec } from "../lib/model";
 import { RuleError } from "../lib/workflow";
 
-const DENIED = "Only the Academy Manager can manage the instructor directory";
 
 function parseCsv(text: string): string[][] {
   const rows: string[][] = [];
@@ -65,35 +66,64 @@ const countBy = (rows: Rec[], key: (r: Rec) => string): [string, number][] => {
   return [...m.entries()].sort((a, b) => b[1] - a[1]);
 };
 
-export function InstructorsPage() {
+// Columns that only make sense for some person types (hidden in the form otherwise)
+const INSTRUCTOR_COLS = ["level", "source", "workschedule", "availability", "regionid"];
+const isInstructorLike = (types: string[]) => types.some((t) => t === "Instructor" || t === "Speaker");
+export const formHide = (types: string[]) => [
+  ...(isInstructorLike(types) ? [] : INSTRUCTOR_COLS),
+  ...(types.includes("Vendor") ? [] : ["vendorcategoryid"]),
+];
+
+/** People: one directory for everyone (decision 2026-12-16), with a tab per Person Type. */
+export function PeoplePage() {
   const s = useStyles();
-  const session = useSession();
   const refresh = useRefreshAll();
   const { busy, run } = useAction();
-  const instructors = useTable("instructor", { filter: "statecode eq 0", orderBy: ["amp_name asc"] });
+  const [type, setType] = useState<string>("All");
+  const people = useTable("person", { filter: "statecode eq 0", orderBy: ["amp_name asc"] });
+  const everyone = people.data ?? [];
+  const instructors = { ...people, data: type === "All" ? everyone : everyone.filter((r) => isPersonType(r, type)) };
+  const isInstructorTab = type === "Instructor";
   const master = useTable("masterdata", { filter: "statecode eq 0" });
-  const [search, setSearch] = useState("");
   const [adding, setAdding] = useState(false);
-  const [edit, setEdit] = useState<Rec | null>(null);
   const [review, setReview] = useState<ImportRow[] | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const nav = useNavigate();
+  const open = (r: Rec) => nav(`/people/${r.amp_personid}`);
   const all = instructors.data ?? [];
 
-  const rows = useMemo(() => all.filter((r) => !search || JSON.stringify([r.amp_name, r.amp_email, lname(r, "specialtyid")]).toLowerCase().includes(search.toLowerCase())), [all, search]);
+  const contact = (r: Rec) => (r.amp_email && r.amp_phone ? "Email and phone" : r.amp_email ? "Email only" : r.amp_phone ? "Phone only" : "No contact details");
+  const filters = useFilters<Rec>(`people:${type}`, all, isInstructorTab ? [
+    { key: "sp", label: "Specialty", value: (r) => lname(r, "specialtyid") },
+    { key: "lv", label: "Level", value: (r) => choiceLabel("instructorlevel", r.amp_level) },
+    { key: "src", label: "Source", value: (r) => choiceLabel("source", r.amp_source) },
+    { key: "ws", label: "Work schedule", value: (r) => choiceLabel("workschedule", r.amp_workschedule) },
+    { key: "av", label: "Availability", value: (r) => choiceLabel("availability", r.amp_availability) },
+    { key: "rg", label: "Region", value: (r) => lname(r, "regionid") },
+  ] : [
+    ...(type === "All" ? [{ key: "type", label: "Type", value: (r: Rec) => personTypes(r), order: choiceOptions("persontype").map((o) => o.label) }] : []),
+    { key: "sp", label: "Specialty", value: (r) => lname(r, "specialtyid") },
+    { key: "org", label: "Organization", value: (r) => r.amp_organization },
+    { key: "country", label: "Country", value: (r) => choiceLabel("country", r.amp_country) },
+    { key: "city", label: "City", value: (r) => r.amp_city },
+    { key: "contact", label: "Contact details", value: contact, order: ["Email and phone", "Email only", "Phone only", "No contact details"] },
+  ], (r) => [r.amp_name, r.amp_email, r.amp_phone, r.amp_organization, r.amp_title, lname(r, "specialtyid")].join(" "), { placeholder: "Search name, email, organization" });
+  const rows = filters.rows;
   const needsAttention = all.filter((r) => choiceLabel("availability", r.amp_availability) === "Unavailable" || !r.amp_email || !r.amp_phone);
 
   const guard = (fn: () => void) => () => {
-    if (!session.isManager) { run(async () => { throw new RuleError(DENIED); }); return; }
     fn();
   };
 
-  const nameTaken = (name: string, exceptId?: string) =>
-    all.some((r) => norm(r.amp_name ?? "") === norm(name) && r.amp_instructorid !== exceptId);
+  // One record per person: the same name with the same (or no) email is the same person, who gets another type instead.
+  const nameTaken = (name: string, email: string, exceptId?: string) =>
+    everyone.some((r) => norm(r.amp_name ?? "") === norm(name) && norm(r.amp_email ?? "") === norm(email) && r.amp_personid !== exceptId);
+  const newType = type === "All" ? "Instructor" : type;
 
   const onFile = async (file: File) => {
     const text = await file.text();
     const table = parseCsv(text);
-    if (table.length < 2) { run(async () => { throw new RuleError("The file has no instructor rows"); }); return; }
+    if (table.length < 2) { run(async () => { throw new RuleError("The file has no rows"); }); return; }
     const header = table[0].map(norm);
     const col = (r: string[], h: string) => { const i = header.indexOf(norm(h)); return i >= 0 ? (r[i] ?? "").trim() : ""; };
     const choice = (set: string, label: string): number | null | undefined => {
@@ -126,7 +156,10 @@ export function InstructorsPage() {
       if (sp) Object.assign(payload, bind("specialtyid", "masterdata", sp.amp_masterdataid));
       const rg = col(r, "Region") && md("Regions", col(r, "Region"));
       if (rg) Object.assign(payload, bind("regionid", "masterdata", rg.amp_masterdataid));
-      const existing = all.find((x) => norm(x.amp_name ?? "") === norm(name));
+      const existing = everyone.find((x) => norm(x.amp_name ?? "") === norm(name));
+      const types = new Set((existing ? String(existing.amp_persontypes ?? "").split(",").filter(Boolean) : []).map(Number));
+      types.add(choiceValue("persontype", newType));
+      payload.amp_persontypes = [...types].join(",");
       return { name, payload, existing };
     });
     setReview(out.map((r, i) => ({ ...r, idx: i })));
@@ -135,12 +168,12 @@ export function InstructorsPage() {
   const applyImport = () => run(async () => {
     for (const r of review ?? []) {
       if (r.skipReason) continue;
-      if (r.existing) await update("instructor", r.existing.amp_instructorid, r.payload);
-      else await create("instructor", r.payload);
+      if (r.existing) await update("person", r.existing.amp_personid, r.payload);
+      else await create("person", r.payload);
     }
     setReview(null);
     await refresh();
-  }, "Instructor import applied");
+  }, "Import applied");
 
   const added = review?.filter((r) => !r.skipReason && !r.existing).length ?? 0;
   const updated = review?.filter((r) => !r.skipReason && r.existing).length ?? 0;
@@ -148,13 +181,18 @@ export function InstructorsPage() {
 
   return (
     <div className={s.page}>
-      <PageHeader title="Instructors" subtitle="Instructor directory and readiness"
+      <PageHeader title="People" subtitle="Everyone Academy and Conference work with. One record per person; a person can have several types (for example Instructor and Speaker)."
         actions={<>
           <input ref={fileRef} type="file" accept=".csv,text/csv" style={{ display: "none" }}
             onChange={(e) => { const f = e.target.files?.[0]; if (f) onFile(f); e.target.value = ""; }} />
           <Button icon={<ArrowUpload24Regular />} onClick={guard(() => fileRef.current?.click())}>Import (CSV)</Button>
-          <Button appearance="primary" icon={<Add24Regular />} onClick={guard(() => setAdding(true))}>Add Instructor</Button>
+          <Button appearance="primary" icon={<Add24Regular />} onClick={guard(() => setAdding(true))}>{type === "All" ? "Add person" : `Add ${newType.toLowerCase()}`}</Button>
         </>} />
+      <TabList selectedValue={type} onTabSelect={(_, d) => setType(String(d.value))}>
+        <Tab value="All">{`All (${everyone.length})`}</Tab>
+        {choiceOptions("persontype").map((o) => <Tab key={o.value} value={o.label}>{`${o.label} (${everyone.filter((r) => isPersonType(r, o.label)).length})`}</Tab>)}
+      </TabList>
+      {isInstructorTab && <>
       <div className={s.grid}>
         <Stat label="Instructors" value={all.length} />
         {choiceOptions("availability").map((o) => (
@@ -174,16 +212,18 @@ export function InstructorsPage() {
           <Bars data={countBy(all, (r) => choiceLabel("workschedule", r.amp_workschedule))} />
         </Section>
       </div>
-      <Section title="Needs attention">
-        <DataTable rows={needsAttention} rowKey={(r) => r.amp_instructorid} max={10} empty="Every instructor is available and has contact details."
-          onRowClick={session.isManager ? setEdit : undefined} columns={[
+      </>}
+      {isInstructorTab && <Section title="Needs attention">
+        <DataTable rows={needsAttention} rowKey={(r) => r.amp_personid} max={10} empty="Every instructor is available and has contact details."
+          onRowClick={open} columns={[
             { key: "amp_name", label: "Instructor" },
             { key: "why", label: "Reason", render: (r) => [choiceLabel("availability", r.amp_availability) === "Unavailable" && "Unavailable", !r.amp_email && "No email", !r.amp_phone && "No phone"].filter(Boolean).join(", ") },
           ]} />
-      </Section>
-      <Section title="Instructor directory" actions={<Input placeholder="Search instructors" value={search} onChange={(_, d) => setSearch(d.value)} />}>
+      </Section>}
+      <Section title={type === "All" ? "People" : `${type} directory`}>
+        {filters.pane}
         {instructors.isLoading ? <Loading /> : (
-          <DataTable rows={rows} rowKey={(r) => r.amp_instructorid} onRowClick={session.isManager ? setEdit : undefined} empty="No instructors yet." columns={[
+          <DataTable rows={rows} rowKey={(r) => r.amp_personid} onRowClick={open} empty={emptyText(filters.active, "No people of this type yet.")} columns={isInstructorTab ? [
             { key: "amp_name", label: "Full name" },
             { key: "sp", label: "Specialty", render: (r) => lname(r, "specialtyid") || "—" },
             { key: "lv", label: "Level", render: (r) => choiceLabel("instructorlevel", r.amp_level) || "—" },
@@ -192,20 +232,28 @@ export function InstructorsPage() {
             { key: "av", label: "Availability", render: (r) => <StatusBadge value={choiceLabel("availability", r.amp_availability)} /> },
             { key: "rg", label: "Region", render: (r) => lname(r, "regionid") || "—" },
             { key: "em", label: "Email", render: (r) => r.amp_email ?? "—" },
-            { key: "user", label: "Linked user", render: (r) => (lid(r, "userid") ? lname(r, "userid") : "—") },
+            { key: "li", label: "LinkedIn", render: (r) => (r.amp_linkedin ? <Link href={/^https?:\/\//i.test(r.amp_linkedin) ? r.amp_linkedin : `https://${r.amp_linkedin}`} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>Profile</Link> : "—") },
+          ] : [
+            { key: "amp_name", label: "Full name" },
+            { key: "types", label: "Types", render: (r) => personTypes(r).join(", ") },
+            { key: "org", label: "Company / organization", render: (r) => r.amp_organization ?? "—" },
+            { key: "title", label: "Title", render: (r) => r.amp_title ?? "—" },
+            { key: "sp", label: "Specialty", render: (r) => lname(r, "specialtyid") || "—" },
+            { key: "city", label: "City", render: (r) => r.amp_city ?? "—" },
+            { key: "em", label: "Email", render: (r) => r.amp_email ?? "—" },
+            { key: "ph", label: "Phone", render: (r) => r.amp_phone ?? "—" },
           ]} />
         )}
       </Section>
 
-      <EntityDialog open={adding} title="Add Instructor" table="instructor" onClose={() => setAdding(false)} onSaved={() => refresh()}
-        extraValidate={(vals) => (nameTaken(String(vals.name ?? "")) ? "An instructor with this name already exists" : undefined)} />
-      <EntityDialog open={!!edit} title="Edit Instructor" table="instructor" record={edit ?? undefined} onClose={() => setEdit(null)} onSaved={() => refresh()}
-        extraValidate={(vals) => (nameTaken(String(vals.name ?? ""), edit?.amp_instructorid) ? "An instructor with this name already exists" : undefined)} />
+      {adding && <EntityDialog open title={type === "All" ? "Add person" : `Add ${newType.toLowerCase()}`} table="person" onClose={() => setAdding(false)} onSaved={() => refresh()}
+        hide={type === "All" ? [] : ["persontypes", ...formHide([newType])]} fixed={type === "All" ? undefined : { amp_persontypes: String(choiceValue("persontype", newType)) }}
+        extraValidate={(vals) => (nameTaken(String(vals.name ?? ""), String(vals.email ?? "")) ? "This person already exists. Open them in the All tab and add the type instead." : undefined)} />}
 
       <Dialog open={!!review} onOpenChange={(_, d) => !d.open && setReview(null)}>
         <DialogSurface style={{ maxWidth: 820, width: "95vw" }}>
           <DialogBody>
-            <DialogTitle>Review instructor import</DialogTitle>
+            <DialogTitle>{`Review import (${newType.toLowerCase()})`}</DialogTitle>
             <DialogContent>
               <div className={s.grid}>
                 <Stat label="Added" value={added} tone="success" />

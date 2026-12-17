@@ -452,22 +452,6 @@
           "x-ms-dataverse-type": "DecimalType",
           "x-ms-schema-name": "amp_overallprogress"
         },
-        "amp_ownerpositionid": {
-          "type": "string",
-          "title": "Owner Position",
-          "x-ms-dataverse-attribute": "amp_ownerpositionid",
-          "x-ms-dataverse-type": "LookupType",
-          "x-ms-schema-name": "amp_ownerpositionid"
-        },
-        "amp_ownerpositionidname": {
-          "type": "string",
-          "title": "amp_ownerpositionidname",
-          "x-ms-dataverse-attribute": "amp_ownerpositionidname",
-          "x-ms-dataverse-type": "StringType",
-          "x-ms-schema-name": "amp_ownerpositionidName",
-          "x-ms-read-only": true,
-          "maxLength": 200
-        },
         "amp_partnerid": {
           "type": "string",
           "title": "Partner",

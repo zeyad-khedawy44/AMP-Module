@@ -10,55 +10,21 @@
       "x-ms-dataverse-primary-id": "amp_venueoptionid",
       "x-ms-dataverse-primary-name": "amp_name",
       "properties": {
-        "amp_accountid": {
-          "type": "string",
-          "title": "Venue",
-          "x-ms-dataverse-attribute": "amp_accountid",
-          "x-ms-dataverse-type": "LookupType",
-          "x-ms-schema-name": "amp_accountid"
-        },
-        "amp_accountidname": {
-          "type": "string",
-          "title": "amp_accountidname",
-          "x-ms-dataverse-attribute": "amp_accountidname",
-          "x-ms-dataverse-type": "StringType",
-          "x-ms-schema-name": "amp_accountidName",
-          "x-ms-read-only": true,
-          "maxLength": 160
-        },
-        "amp_accountidyominame": {
-          "type": "string",
-          "title": "amp_accountidyominame",
-          "x-ms-dataverse-attribute": "amp_accountidyominame",
-          "x-ms-dataverse-type": "StringType",
-          "x-ms-schema-name": "amp_accountidYomiName",
-          "x-ms-read-only": true,
-          "maxLength": 160
-        },
-        "amp_contactid": {
+        "amp_contactpersonid": {
           "type": "string",
           "title": "Contact Person",
-          "x-ms-dataverse-attribute": "amp_contactid",
+          "x-ms-dataverse-attribute": "amp_contactpersonid",
           "x-ms-dataverse-type": "LookupType",
-          "x-ms-schema-name": "amp_contactid"
+          "x-ms-schema-name": "amp_contactpersonid"
         },
-        "amp_contactidname": {
+        "amp_contactpersonidname": {
           "type": "string",
-          "title": "amp_contactidname",
-          "x-ms-dataverse-attribute": "amp_contactidname",
+          "title": "amp_contactpersonidname",
+          "x-ms-dataverse-attribute": "amp_contactpersonidname",
           "x-ms-dataverse-type": "StringType",
-          "x-ms-schema-name": "amp_contactidName",
+          "x-ms-schema-name": "amp_contactpersonidName",
           "x-ms-read-only": true,
-          "maxLength": 160
-        },
-        "amp_contactidyominame": {
-          "type": "string",
-          "title": "amp_contactidyominame",
-          "x-ms-dataverse-attribute": "amp_contactidyominame",
-          "x-ms-dataverse-type": "StringType",
-          "x-ms-schema-name": "amp_contactidYomiName",
-          "x-ms-read-only": true,
-          "maxLength": 450
+          "maxLength": 200
         },
         "amp_expodepth": {
           "type": "string",
@@ -173,6 +139,22 @@
           "x-ms-dataverse-type": "MemoType",
           "x-ms-schema-name": "amp_sockets",
           "maxLength": 4000
+        },
+        "amp_venueid": {
+          "type": "string",
+          "title": "Venue",
+          "x-ms-dataverse-attribute": "amp_venueid",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "amp_venueid"
+        },
+        "amp_venueidname": {
+          "type": "string",
+          "title": "amp_venueidname",
+          "x-ms-dataverse-attribute": "amp_venueidname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_venueidName",
+          "x-ms-read-only": true,
+          "maxLength": 200
         },
         "amp_venueoptionid": {
           "type": "string",

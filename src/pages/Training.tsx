@@ -12,7 +12,7 @@ const INPUTS: Record<number, string> = {
   4: "Launch plan (workshop, price, participants, research, marketing brief, P&L inputs, schedule, studio), commercial route data (B2C and/or B2B), the four operational lanes with interactions, and Treasury / PMB finance controls.",
   5: "Readiness checklist (8 items), the Manager's readiness decision, delivery sessions, attendance, incidents, execution evidence, assessment results and certificates.",
   6: "Graduate funnel counts (eligible, consented, job ready, placement pool, shortlisted, placed) and outcome evidence — or N/A.",
-  7: "Performance report, course review and improvement actions assigned to Positions.",
+  7: "Performance report, course review and improvement actions, each with a due date.",
   8: "Operational and financial closure approvals and lessons learned.",
 };
 

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Andalusia Conferences — Prototype</title>
+    <meta name="claude:search" content="A clickable prototype of the conference module of a work management system, filled with invented demo data for six conferences at different stages. Visitors walk a conference from a partner Yes through speakers, sponsors, venue, registration, QR scanning, budget and financial close. Dark green sidebar app with a guided tour and a user guide panel.">
+    <style>
+      #boot { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+        font: 500 15px Segoe UI, system-ui, sans-serif; color: #023635; background: #f3f8f6; }
+      #boot .spin { width: 34px; height: 34px; border-radius: 50%; border: 4px solid #d5e6e0; border-top-color: #126e5c; animation: s 0.9s linear infinite; }
+      @keyframes s { to { transform: rotate(360deg); } }
+    </style>
+  </head>
+  <body>
+    <div id="boot"><div class="spin"></div><div><b>Andalusia Conferences</b> · prototype</div><div id="boot-msg">Loading…</div></div>
+    <div id="root"></div>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

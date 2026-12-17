@@ -21,8 +21,7 @@ export const Amp_venueoptionsstatuscode = {
 export type Amp_venueoptionsstatuscode = keyof typeof Amp_venueoptionsstatuscode;
 
 export interface Amp_venueoptionsBase {
-  "amp_accountid@odata.bind"?: string;
-  "amp_contactid@odata.bind"?: string;
+  "amp_contactpersonid@odata.bind"?: string;
   amp_expodepth?: number;
   amp_expowidth?: number;
   amp_halldepth?: number;
@@ -32,6 +31,7 @@ export interface Amp_venueoptionsBase {
   amp_price?: number;
   "amp_programid@odata.bind": string;
   amp_sockets?: string;
+  "amp_venueid@odata.bind"?: string;
   amp_venueoptionid: string;
   importsequencenumber?: number;
   overriddencreatedon?: string;
@@ -45,13 +45,11 @@ export interface Amp_venueoptionsBase {
 }
 
 export interface Amp_venueoptions extends Amp_venueoptionsBase {
-  amp_accountidname?: string;
-  amp_accountidyominame?: string;
-  amp_contactidname?: string;
-  amp_contactidyominame?: string;
+  amp_contactpersonidname?: string;
   amp_optionstatusname?: string;
   amp_price_base?: number;
   amp_programidname?: string;
+  amp_venueidname?: string;
   createdbyname?: string;
   createdbyyominame: string;
   createdon?: string;
@@ -70,12 +68,12 @@ export interface Amp_venueoptions extends Amp_venueoptionsBase {
   statuscodename?: string;
   transactioncurrencyidname?: string;
   versionnumber?: number;
-  amp_accountid?: object;
-  _amp_accountid_value?: string;
-  amp_contactid?: object;
-  _amp_contactid_value?: string;
+  amp_contactpersonid?: object;
+  _amp_contactpersonid_value?: string;
   amp_programid?: object;
   _amp_programid_value?: string;
+  amp_venueid?: object;
+  _amp_venueid_value?: string;
   createdby?: object;
   _createdby_value?: string;
   createdonbehalfby?: object;

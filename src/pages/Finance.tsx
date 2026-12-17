@@ -6,11 +6,9 @@ import { useMemo, useState } from "react";
 import { DataTable } from "../components/DataTable";
 import { EntityForm } from "../components/EntityForm";
 import { Empty, Loading, PageHeader, Section, Stat, StatusBadge, downloadCsv, fmtMoney, useStyles } from "../components/ui";
-import { POS } from "../lib/config";
 import { useTable } from "../lib/dv";
 import { programLabel, useRefreshAll } from "../lib/hooks";
 import { choiceLabel, lid, type Rec } from "../lib/model";
-import { useSession } from "../lib/session";
 import { usePrograms } from "../lib/hooks";
 
 const PMB = ["actualrevenue", "actualcost", "pnlclosed", "comment"];
@@ -47,7 +45,6 @@ function PairBars({ rows }: { rows: { label: string; a: number; b: number }[] })
 
 export function FinancePage() {
   const s = useStyles();
-  const session = useSession();
   const refresh = useRefreshAll();
   const fin = useTable("finance", { filter: "statecode eq 0" });
   const lps = useTable("launchplan", { filter: "statecode eq 0" });
@@ -82,9 +79,6 @@ export function FinancePage() {
   const outstanding = rows.filter((r) => r.outstanding.length);
   const mixTotal = tot.b2c + tot.b2b;
 
-  const canPmb = session.has(POS.FIN_PMB);
-  const canTr = session.has(POS.FIN_TR);
-  const readOnly = [...(canPmb ? [] : PMB), ...(canTr ? [] : TREASURY)];
   const loading = fin.isLoading || lps.isLoading || coms.isLoading || programs.isLoading;
 
   const exportCsv = () => downloadCsv("program-finance.csv", [
@@ -158,9 +152,8 @@ export function FinancePage() {
           <DialogBody>
             <DialogTitle>Program finance — {edit?.amp_name}</DialogTitle>
             <DialogContent>
-              {!canPmb && !canTr && <Text block style={{ marginBottom: 8, color: tokens.colorNeutralForeground3 }}>Read only: Finance — PMB and Finance — Treasury maintain these records.</Text>}
               {edit && (
-                <EntityForm table="finance" record={edit} only={[...TREASURY, ...PMB]} readOnly={canPmb || canTr ? readOnly : true}
+                <EntityForm table="finance" record={edit} only={[...TREASURY, ...PMB]}
                   transform={(payload, vals) => {
                     if ("amp_actualrevenue" in payload || "amp_actualcost" in payload) {
                       payload.amp_margin = n(vals.actualrevenue) - n(vals.actualcost);

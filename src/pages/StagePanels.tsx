@@ -8,15 +8,14 @@ import { useState, type ReactNode } from "react";
 import { DataTable } from "../components/DataTable";
 import { EntityDialog, EntityForm } from "../components/EntityForm";
 import { Empty, Section, StatusBadge, fmtDate, fmtDateTime, useAction, useStyles } from "../components/ui";
-import { POS } from "../lib/config";
 import { create, list, update } from "../lib/dv";
 import { useRefreshAll } from "../lib/hooks";
-import { bind, C, choiceLabel, choiceOptions, lid, lname, v, type Rec, type TableName } from "../lib/model";
-import { useSession, type Session } from "../lib/session";
+import { bind, C, choiceLabel, choiceOptions, isPersonType, lid, lname, v, type Rec, type TableName } from "../lib/model";
+import { useSession } from "../lib/session";
 import {
   addImprovementAction, addIncident, approveLanes, assertCanQA, assessmentErrors, closeFinance, commercialErrors, completeAssessment,
   completeCommercial, completeDelivery, completeImprovementAction, completeLane, completeStage, decideGreenlight, decideLaunch,
-  decideReadiness, deliveryErrors, graduateErrors, LANE_REQUIRED, LANES, laneDataOk, laneDone, laneName, laneOpenFollowups, laneVisits,
+  decideReadiness, deliveryErrors, graduateErrors, LANE_REQUIRED, laneDataOk, laneDone, laneName, laneOpenFollowups, laneVisits,
   launchPlanComplete, lockCurriculum, QA_FIELDS, READINESS_ITEMS, readinessFromEvidence, resolveIncident, routeOf, stageChecks,
   stageDone, stageStatus, submitLaunchPlan, type Bundle, type Ref,
 } from "../lib/workflow";
@@ -39,9 +38,6 @@ function Gate({ text }: { text: string }) {
   );
 }
 
-function Who({ positions }: { positions: string[] }) {
-  return <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>Owner: {positions.join(" / ")} (Academy Manager can override)</Text>;
-}
 
 function Errors({ list }: { list: string[] }) {
   if (!list.length) return null;
@@ -106,14 +102,14 @@ export function StagePanel({ b, ref, seq }: PanelProps) {
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <Section
         title={<span>{seq}. {v(def, "name")} <StatusBadge value={status} /></span>}
-        actions={s.isManager && !done && (
+        actions={!done && (
           <Button appearance="primary" disabled={busy || status !== "Active"} onClick={() => act(() => completeStage(s, ref, b, seq), `Stage ${seq} completed`)}>
             Complete stage
           </Button>
         )}
       >
         <Text>{v(def, "purpose")}</Text>
-        <Text size={200} className={st.muted}>Owners: {v(def, "ownerpositions")}</Text>
+        <Text size={200} className={st.muted}>Responsible: {v(def, "ownerpositions")}</Text>
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           {checks.map((c) => (
             <div key={c.label} style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -144,12 +140,10 @@ function Stage1({ b, ref }: PanelProps) {
   const { s, busy, act } = useWf();
   const [ret, setRet] = useState(false);
   const decision = choiceLabel("decision", b.program.amp_greenlightdecision);
-  const isOwner = lid(b.program, "programownerid") === s.userId;
-  const editable = isOpen(b, 1) && decision !== "Approved" && (isOwner || s.has(POS.POE, POS.MBA, POS.BDH, POS.AOS));
+  const editable = isOpen(b, 1) && decision !== "Approved";
   return (
     <>
       <Section title="Program request">
-        <Who positions={[POS.AM, POS.POE]} />
         <RecForm b={b} table="program" only={NEW_PROGRAM_FIELDS} editable={editable} required={["objective", "demandevidence"]}
           extraValidate={(x) => (x.startdate && x.enddate && x.enddate < x.startdate ? "Program end date cannot be before start date" : undefined)} />
       </Section>
@@ -158,14 +152,13 @@ function Stage1({ b, ref }: PanelProps) {
           <Text>Decision:</Text><StatusBadge value={decision || "Pending"} />
           {b.program.amp_greenlighton && <Text size={200}>{fmtDateTime(b.program.amp_greenlighton)} · {lname(b.program, "greenlightbyid")}</Text>}
         </div>
-        {s.isManager && isOpen(b, 1) && (
+        {isOpen(b, 1) && (
           <div style={{ display: "flex", gap: 8 }}>
             <Button appearance="primary" disabled={busy} onClick={() => act(() => decideGreenlight(s, ref, b, "Approved"), "Greenlight approved")}>Approve Greenlight</Button>
             <Button disabled={busy} onClick={() => setRet(true)}>Return for revision</Button>
           </div>
         )}
-        {!s.isManager && <Text size={200}>Only the Academy Manager records the Greenlight decision.</Text>}
-      </Section>
+        </Section>
       <PromptDialog open={ret} title="Return the request" label="Reason" confirm="Return" required onClose={() => setRet(false)}
         onSubmit={(t) => act(() => decideGreenlight(s, ref, b, "Returned", t), "Request returned")} />
     </>
@@ -182,17 +175,15 @@ function Stage2({ b }: PanelProps) {
   const { s, busy, act } = useWf();
   const c = b.rec.curriculum;
   const locked = !!c?.amp_locked;
-  const editable = isOpen(b, 2) && !locked && s.has(POS.CD, POS.CDM);
+  const editable = isOpen(b, 2) && !locked;
   return (
     <>
       <Section title="Curriculum content">
-        <Who positions={[POS.CD, POS.CDM]} />
         {locked && <MessageBar intent="success"><MessageBarBody>Curriculum locked and released {fmtDateTime(c?.amp_releasedon)}.</MessageBarBody></MessageBar>}
         <RecForm b={b} table="curriculum" only={CURR_CONTENT} editable={editable}
           required={["outline", "topic", "competences", "duration", "learningoutcomes", "structure", "assessmentblueprint", "draftfile"]} />
       </Section>
       <Section title="Academic QA & lock">
-        <Who positions={[POS.CDM]} />
         {QA_FIELDS.map((f) => (
           <Switch key={f} label={QA_LABELS[f]} checked={!!c?.[`amp_${f}`]} disabled={busy || locked || !isOpen(b, 2)}
             onChange={(_, d) => act(async () => { assertCanQA(s, b); await update("curriculum", c!.amp_curriculumid, { [`amp_${f}`]: d.checked }); }, "QA updated")} />
@@ -208,27 +199,23 @@ function Stage2({ b }: PanelProps) {
 // ---- Stage 3: Instructor setup ---------------------------------------------------------------
 const SETUP_FIELDS = ["rateperhour", "projectbased", "workschedule", "level", "assignedgroups", "instructorsource", "agreedfee", "feeapproved", "contractsigned", "contractreference", "onboardingcomplete", "onboardingreference", "comment"];
 function Stage3({ b }: PanelProps) {
-  const { s, busy, act } = useWf();
+  const { busy, act } = useWf();
   const [pick, setPick] = useState<string>();
   const [instructors, setInstructors] = useState<Rec[] | null>(null);
   const open = isOpen(b, 3);
-  const general = s.has(POS.POE, POS.CDM, POS.AOS);
   const ro: string[] = [];
-  if (!s.isManager) ro.push("feeapproved");
-  if (!s.has(POS.LEGAL)) ro.push("contractsigned", "contractreference");
-  if (!general) ro.push(...SETUP_FIELDS.filter((f) => !["contractsigned", "contractreference"].includes(f)));
-  const canShortlist = open && s.has(POS.POE, POS.CDM, POS.AOS);
-  const load = async () => { if (!instructors) setInstructors(await list("instructor", { filter: "statecode eq 0", orderBy: ["amp_name asc"] })); };
+  const canShortlist = open;
+  // Instructors come from People (persons of type Instructor)
+  const load = async () => { if (!instructors) setInstructors((await list("person", { filter: "statecode eq 0", orderBy: ["amp_name asc"] })).filter((p) => isPersonType(p, "Instructor"))); };
   return (
     <>
       <Section title="Instructor shortlist">
-        <Who positions={[POS.POE, POS.CDM, POS.AOS]} />
         <DataTable<Rec>
           rows={b.programInstructors}
           rowKey={(r) => r.amp_programinstructorid}
           empty="No instructors shortlisted yet."
           columns={[
-            { key: "i", label: "Instructor", render: (r) => lname(r, "instructorid") },
+            { key: "i", label: "Instructor", render: (r) => lname(r, "personid") },
             { key: "s", label: "Selection status", render: (r) => canShortlist ? (
               <Dropdown size="small" value={choiceLabel("selectionstatus", r.amp_selectionstatus)} onOptionSelect={(_, d) =>
                 act(() => update("programinstructor", r.amp_programinstructorid, { amp_selectionstatus: Number(d.optionValue) }), "Selection updated")}>
@@ -240,16 +227,16 @@ function Stage3({ b }: PanelProps) {
         />
         {canShortlist && (
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-            <Dropdown placeholder="Add an instructor from the directory…" onOpenChange={load} value={instructors?.find((i) => i.amp_instructorid === pick)?.amp_name ?? ""}
+            <Dropdown placeholder="Add an instructor from the directory…" onOpenChange={load} value={instructors?.find((i) => i.amp_personid === pick)?.amp_name ?? ""}
               onOptionSelect={(_, d) => setPick(d.optionValue)}>
-              {(instructors ?? []).filter((i) => !b.programInstructors.some((p) => lid(p, "instructorid") === i.amp_instructorid))
-                .map((i) => <Option key={i.amp_instructorid} value={i.amp_instructorid}>{i.amp_name}</Option>)}
+              {(instructors ?? []).filter((i) => !b.programInstructors.some((p) => lid(p, "personid") === i.amp_personid))
+                .map((i) => <Option key={i.amp_personid} value={i.amp_personid}>{i.amp_name}</Option>)}
             </Dropdown>
             <Button disabled={!pick || busy} onClick={() => act(async () => {
-              const name = instructors?.find((i) => i.amp_instructorid === pick)?.amp_name;
+              const name = instructors?.find((i) => i.amp_personid === pick)?.amp_name;
               await create("programinstructor", {
                 amp_name: `${b.program.amp_programcode} · ${name}`, amp_selectionstatus: C("selectionstatus", "Shortlisted"),
-                ...bind("programid", "program", b.program.amp_programid), ...bind("instructorid", "instructor", pick!),
+                ...bind("programid", "program", b.program.amp_programid), ...bind("personid", "person", pick!),
               });
               setPick(undefined);
             }, "Instructor shortlisted")}>Shortlist</Button>
@@ -257,8 +244,7 @@ function Stage3({ b }: PanelProps) {
         )}
       </Section>
       <Section title="Engagement, fee, contract & onboarding">
-        <Who positions={[POS.POE, POS.LEGAL, POS.AM]} />
-        <RecForm b={b} table="instructorsetup" only={SETUP_FIELDS} editable={open && (general || s.has(POS.LEGAL))} readOnlyExtra={ro}
+        <RecForm b={b} table="instructorsetup" only={SETUP_FIELDS} editable={open} readOnlyExtra={ro}
           labels={{ rateperhour: "Rate per Hour (R/H)" }} />
       </Section>
     </>
@@ -283,9 +269,7 @@ function Stage4({ b, ref }: PanelProps) {
   const lp = b.rec.launchplan;
   const decision = choiceLabel("godecision", lp?.amp_managerdecision);
   const decided = decision === "Go";
-  const planner = s.has(POS.POE, POS.MBA, POS.AOS);
-  const launchRo = planner ? [] : LAUNCH_FIELDS.filter((f) =>
-    !(s.has(POS.MKT) && f === "marketingbrief") && !(s.has(POS.STUDIO) && ["studiorequested", "studiostatus", "instructorshooting"].includes(f)));
+  const launchRo: string[] = [];
   const route = routeOf(b);
   const comm = b.rec.commercial;
   const commDone = choiceLabel("recordstatus", comm?.amp_recordstatus) === "Completed";
@@ -297,16 +281,15 @@ function Stage4({ b, ref }: PanelProps) {
   return (
     <>
       <Section title={<span>4.1 Launch planning <StatusBadge value={choiceLabel("recordstatus", lp?.amp_recordstatus)} /> {decision && <StatusBadge value={decision} />}</span>}>
-        <Who positions={[POS.POE, POS.MKT, POS.STUDIO]} />
-        <RecForm b={b} table="launchplan" only={LAUNCH_FIELDS} editable={open && !decided && (planner || s.has(POS.MKT, POS.STUDIO))} readOnlyExtra={launchRo}
+        <RecForm b={b} table="launchplan" only={LAUNCH_FIELDS} editable={open && !decided} readOnlyExtra={launchRo}
           transform={(p, x) => { const m = marginStatus(x.budget === "" ? null : Number(x.budget), x.expectedrevenue === "" ? null : Number(x.expectedrevenue)); return m ? { ...p, amp_marginstatus: m } : p; }} />
         {lp?.amp_marginstatus != null && <Text size={200}>Margin status: <StatusBadge value={choiceLabel("marginstatus", lp.amp_marginstatus)} /></Text>}
         {lp?.amp_decisionreason && <Text size={200}>Decision reason: {lp.amp_decisionreason}</Text>}
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {open && !decided && planner && (
+          {open && !decided && (
             <Button disabled={busy} onClick={() => act(() => submitLaunchPlan(s, ref, b), "Launch plan submitted to the Academy Manager")}>Submit to Academy Manager</Button>
           )}
-          {open && !decided && s.isManager && (
+          {open && !decided && (
             <>
               <Button appearance="primary" disabled={busy || !launchPlanComplete(lp)} onClick={() => act(() => decideLaunch(s, ref, b, "Go", ""), "Go recorded — Commercial is open")}>Go</Button>
               <Button disabled={busy} onClick={() => setNoGo(true)}>No-Go</Button>
@@ -317,10 +300,9 @@ function Stage4({ b, ref }: PanelProps) {
       </Section>
 
       <Section title={<span>4.2 Commercial ({route}) <StatusBadge value={choiceLabel("recordstatus", comm?.amp_recordstatus)} /></span>}>
-        <Who positions={[POS.BDH, POS.BD]} />
         {!decided ? <Gate text="Academy Manager Go is required before Commercial can begin." /> : (
           <>
-            <RecForm b={b} table="commercial" only={commFields} editable={open && !commDone && s.has(POS.BDH, POS.BD)}
+            <RecForm b={b} table="commercial" only={commFields} editable={open && !commDone}
               extraValidate={(x) => {
                 const n = (k: string) => (x[k] === "" ? 0 : Number(x[k]));
                 if (n("b2cregistered") > n("b2cleads")) return "B2C registered participants cannot exceed leads.";
@@ -335,7 +317,7 @@ function Stage4({ b, ref }: PanelProps) {
         )}
       </Section>
 
-      <Section title="4.3 Operational activities" actions={commDone && !lanesApproved && s.has(POS.AOS) && open && (
+      <Section title="4.3 Operational activities" actions={commDone && !lanesApproved && open && (
         <Button appearance="primary" disabled={busy} onClick={() => act(() => approveLanes(s, ref, b), "Lanes approved — Finance is open")}>Supervisor approval</Button>
       )}>
         {!commDone ? <Gate text="Complete Commercial to activate the four operational lanes." /> : (
@@ -347,9 +329,8 @@ function Stage4({ b, ref }: PanelProps) {
       </Section>
 
       <Section title={<span>4.4 Finance controls <StatusBadge value={choiceLabel("recordstatus", fin?.amp_recordstatus)} /></span>}>
-        <Who positions={[POS.FIN_TR, POS.FIN_PMB]} />
         {!lanesApproved ? <Gate text="Finance opens after the supervisor approves all four operational lanes." /> : (
-          <FinanceForm b={b} s={s} editable={open && !finDone} />
+          <FinanceForm b={b} editable={open && !finDone} />
         )}
         {lanesApproved && open && !finDone && (
           <div><Button appearance="primary" disabled={busy} onClick={() => act(() => closeFinance(s, b), "Finance controls closed")}>Close finance controls</Button></div>
@@ -364,10 +345,10 @@ function Stage4({ b, ref }: PanelProps) {
 
 const PMB = ["actualrevenue", "actualcost", "pnlclosed", "comment"];
 const TREASURY = ["sponsorshipcollected", "instructorpaid", "vendorpaid", "paymentproof"];
-export function FinanceForm({ b, s, editable }: { b: Bundle; s: Session; editable: boolean }) {
-  const ro = [...(s.has(POS.FIN_PMB) ? [] : PMB), ...(s.has(POS.FIN_TR) ? [] : TREASURY), "margin"];
+export function FinanceForm({ b, editable }: { b: Bundle; editable: boolean }) {
+  const ro = ["margin"];
   return (
-    <RecForm b={b} table="finance" only={[...TREASURY, ...PMB, "margin"]} editable={editable && s.has(POS.FIN_PMB, POS.FIN_TR)} readOnlyExtra={ro}
+    <RecForm b={b} table="finance" only={[...TREASURY, ...PMB, "margin"]} editable={editable} readOnlyExtra={ro}
       transform={(p, x) => {
         if (!("amp_actualrevenue" in p) && !("amp_actualcost" in p)) return p;
         const rev = Number(x.actualrevenue || 0), cost = Number(x.actualcost || 0);
@@ -379,7 +360,7 @@ export function FinanceForm({ b, s, editable }: { b: Bundle; s: Session; editabl
 // ---- Operational lane (also used by the Operations page) ------------------------------------
 const LANE_FORM: Record<string, string[]> = {
   Instructors: ["instructortype", "fee", "agenda"],
-  "Logistics & Place": ["venueid", "materials", "budget"],
+  "Logistics & Place": ["deliverymode", "materials", "budget"],
   Attendees: ["attendeetype", "attendeesubtypeid", "paymentmethodid", "fee", "expectedcount", "attendeelist"],
   Sponsorships: ["sponsorid", "amount"],
 };
@@ -388,10 +369,9 @@ export function LanePanel({ b, lane }: { b: Bundle; ref: Ref; lane: Rec }) {
   const { s, busy, act } = useWf();
   const [log, setLog] = useState(false);
   const name = laneName(lane);
-  const owner = LANES.find((x) => x.lane === name)?.owner ?? "";
   const commDone = choiceLabel("recordstatus", b.rec.commercial?.amp_recordstatus) === "Completed";
   const done = laneDone(lane);
-  const editable = commDone && !done && stageStatus(b, 4) === "Active" && s.has(owner, POS.AOS);
+  const editable = commDone && !done && stageStatus(b, 4) === "Active";
   const visits = laneVisits(b, lane);
   const openFu = laneOpenFollowups(b, lane);
   const missing: string[] = [];
@@ -405,7 +385,6 @@ export function LanePanel({ b, lane }: { b: Bundle; ref: Ref; lane: Rec }) {
           <Text weight="semibold" size={400}>{name}</Text>{" "}
           <StatusBadge value={choiceLabel("activitystatus", lane.amp_activitystatus)} />{" "}
           {lane.amp_supervisorapproved && <Badge color="success" appearance="filled">Approved</Badge>}
-          <div><Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>Owner: {owner}</Text></div>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           {editable && <Button onClick={() => setLog(true)}>Log visit / interaction</Button>}
@@ -422,9 +401,9 @@ export function LanePanel({ b, lane }: { b: Bundle; ref: Ref; lane: Rec }) {
         empty="No interactions logged."
         columns={[
           { key: "d", label: "Date", render: (r) => fmtDateTime(r.amp_visitdate), sortValue: (r) => r.amp_visitdate ?? "" },
-          { key: "c", label: "Target", render: (r) => lname(r, "contactid") },
+          { key: "c", label: "Target", render: (r) => lname(r, "personid") },
           { key: "t", label: "Type", render: (r) => choiceLabel("visittype", r.amp_visittype) || "—" },
-          { key: "o", label: "Objective", render: (r) => r.amp_name },
+          { key: "o", label: "Activity Objective/Outcome", render: (r) => r.amp_name },
           { key: "x", label: "Outcome", render: (r) => r.amp_outcome || "—" },
           { key: "f", label: "Follow-up", render: (r) => r.amp_followupdate ? (
             r.amp_followupcompleted ? <Text size={200}>{fmtDate(r.amp_followupdate)} ✓</Text> : (
@@ -436,8 +415,8 @@ export function LanePanel({ b, lane }: { b: Bundle; ref: Ref; lane: Rec }) {
         ]}
       />
       <EntityDialog open={log} onClose={() => setLog(false)} title={`Log visit / interaction — ${name}`} table="visit"
-        only={["contactid", "visitdate", "visittype", "followupdate", "name", "outcome", "evidence"]}
-        labels={{ contactid: "Target", name: "Objective", outcome: "Outcome / Comment", visitdate: "Date", visittype: "Interaction Type", followupdate: "Follow-Up Date", evidence: "Evidence" }}
+        only={["personid", "visitdate", "visittype", "followupdate", "name", "outcome", "evidence"]}
+        labels={{ personid: "Target", name: "Activity Objective/Outcome", outcome: "Outcome / Comment", visitdate: "Date", visittype: "Interaction Type", followupdate: "Follow-Up Date", evidence: "Evidence" }}
         required={["outcome"]}
         fixed={{ ...bind("programid", "program", b.program.amp_programid), ...bind("activityid", "operationalactivity", lane.amp_operationalactivityid), amp_visitstatus: C("visitstatus", "Completed") }}
         onSaved={() => act(async () => {
@@ -456,10 +435,10 @@ function Stage5({ b, ref }: PanelProps) {
   const d = b.rec.delivery;
   const decision = choiceLabel("readinessdecision", r?.amp_decision);
   const go = ["Go", "Conditional Go"].includes(decision);
-  const canPrep = open && !go && s.has(POS.AOS);
+  const canPrep = open && !go;
   const deliveryDone = choiceLabel("recordstatus", d?.amp_recordstatus) === "Completed";
   const assessDone = choiceLabel("recordstatus", b.rec.assessment?.amp_recordstatus) === "Completed";
-  const canDeliver = open && go && !deliveryDone && s.has(POS.PC, POS.AOS);
+  const canDeliver = open && go && !deliveryDone;
   const [addSession, setAddSession] = useState(false);
   const [editSession, setEditSession] = useState<Rec>();
   const [addInc, setAddInc] = useState(false);
@@ -469,15 +448,14 @@ function Stage5({ b, ref }: PanelProps) {
     <>
       <Section title={<span>5.1 Readiness checklist {decision && <StatusBadge value={decision} />}</span>}
         actions={canPrep && <Button disabled={busy} onClick={() => act(() => update("readiness", r!.amp_readinessid, { ...readinessFromEvidence(b), ...bind("preparedbyid", "systemuser", s.userId) }), "Checklist refreshed from program evidence")}>Refresh from evidence</Button>}>
-        <Who positions={[POS.AOS]} />
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))", gap: 6 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(230px, 100%), 1fr))", gap: 6 }}>
           {READINESS_ITEMS.map(([f, label]) => (
             <Switch key={f} label={label} checked={!!r?.[`amp_${f}`]} disabled={busy || !canPrep}
               onChange={(_, x) => act(() => update("readiness", r!.amp_readinessid, { [`amp_${f}`]: x.checked, ...bind("preparedbyid", "systemuser", s.userId) }), "Checklist updated")} />
           ))}
         </div>
         {r?.amp_conditions && <Text size={200}>Conditions: {r.amp_conditions}</Text>}
-        {s.isManager && open && !go && (
+        {open && !go && (
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <Button appearance="primary" disabled={busy} onClick={() => act(() => decideReadiness(s, ref, b, "Go", ""), "Go — delivery authorized")}>Go</Button>
             <Button disabled={busy} onClick={() => setCond(true)}>Conditional Go</Button>
@@ -487,7 +465,6 @@ function Stage5({ b, ref }: PanelProps) {
       </Section>
 
       <Section title={<span>5.2 Delivery <StatusBadge value={choiceLabel("recordstatus", d?.amp_recordstatus)} /></span>}>
-        <Who positions={[POS.PC]} />
         {!go ? <Gate text="Delivery is locked until the Academy Manager records Go or Conditional Go." /> : (
           <>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -502,8 +479,8 @@ function Stage5({ b, ref }: PanelProps) {
               columns={[
                 { key: "n", label: "Session", render: (x) => x.amp_name },
                 { key: "s", label: "Start", render: (x) => fmtDateTime(x.amp_start), sortValue: (x) => x.amp_start ?? "" },
-                { key: "v", label: "Venue", render: (x) => lname(x, "venueid") || "—" },
-                { key: "i", label: "Instructor", render: (x) => lname(x, "instructorid") || "—" },
+                { key: "v", label: "Mode", render: (x) => choiceLabel("deliverymode", x.amp_deliverymode) || "—" },
+                { key: "i", label: "Instructor", render: (x) => lname(x, "personid") || "—" },
                 { key: "a", label: "Attendance", render: (x) => x.amp_attendance ?? "—" },
                 { key: "st", label: "Status", render: (x) => <StatusBadge value={choiceLabel("sessionstatus", x.amp_sessionstatus)} /> },
                 { key: "act", label: "", render: (x) => canDeliver && choiceLabel("sessionstatus", x.amp_sessionstatus) !== "Completed" ? (
@@ -526,10 +503,9 @@ function Stage5({ b, ref }: PanelProps) {
                 { key: "d", label: "Description", render: (x) => x.amp_name },
                 { key: "c", label: "Category", render: (x) => choiceLabel("incidentcategory", x.amp_category) || "—" },
                 { key: "s", label: "Severity", render: (x) => <StatusBadge value={choiceLabel("severity", x.amp_severity)} /> },
-                { key: "o", label: "Owner", render: (x) => lname(x, "ownerpositionid") || "—" },
                 { key: "due", label: "Due", render: (x) => fmtDate(x.amp_duedate) },
                 { key: "st", label: "Status", render: (x) => <StatusBadge value={choiceLabel("incidentstatus", x.amp_incidentstatus)} /> },
-                { key: "r", label: "", render: (x) => choiceLabel("incidentstatus", x.amp_incidentstatus) !== "Resolved" && s.has(lname(x, "ownerpositionid"), POS.PC, POS.AOS)
+                { key: "r", label: "", render: (x) => choiceLabel("incidentstatus", x.amp_incidentstatus) !== "Resolved"
                   ? <Button size="small" onClick={() => setResolve(x)}>Resolve</Button> : (x.amp_resolution || null) },
               ]}
             />
@@ -540,11 +516,10 @@ function Stage5({ b, ref }: PanelProps) {
       </Section>
 
       <Section title={<span>5.3 Assessment & certification <StatusBadge value={choiceLabel("recordstatus", b.rec.assessment?.amp_recordstatus)} /></span>}>
-        <Who positions={[POS.CDM]} />
         {!go ? <Gate text="Assessment opens with delivery." /> : (
           <>
             <RecForm b={b} table="assessment" only={["assessmentcompleted", "passcount", "feedbackscore", "resultfile", "certificatesissued", "certificatefile", "comment"]}
-              editable={open && !assessDone && s.has(POS.CDM, POS.PC)}
+              editable={open && !assessDone}
               extraValidate={(x) => {
                 const pass = Number(x.passcount || 0), certs = Number(x.certificatesissued || 0), att = Number(d?.amp_actualattendees ?? 0);
                 if (pass > att) return "Pass count cannot exceed actual attendance.";
@@ -552,7 +527,7 @@ function Stage5({ b, ref }: PanelProps) {
                 return undefined;
               }} />
             {!assessDone && <Errors list={assessmentErrors(b)} />}
-            {open && !assessDone && s.has(POS.CDM, POS.PC) && (
+            {open && !assessDone && (
               <div><Button appearance="primary" disabled={busy} onClick={() => act(() => completeAssessment(s, b), "Assessment completed")}>Complete assessment</Button></div>
             )}
           </>
@@ -562,11 +537,11 @@ function Stage5({ b, ref }: PanelProps) {
       <PromptDialog open={cond} title="Conditional Go" label="Conditions" confirm="Record Conditional Go" required onClose={() => setCond(false)}
         onSubmit={(t) => act(() => decideReadiness(s, ref, b, "Conditional Go", t), "Conditional Go recorded")} />
       <EntityDialog open={addSession} onClose={() => setAddSession(false)} title="Add delivery session" table="deliverysession"
-        only={["name", "start", "end", "venueid", "instructorid", "attendance"]} required={["start"]}
+        only={["name", "start", "end", "deliverymode", "personid", "attendance"]} required={["start"]}
         fixed={{ ...bind("programid", "program", b.program.amp_programid), amp_sessionstatus: C("sessionstatus", "Scheduled") }}
         onSaved={() => act(async () => {}, "Session added")} />
       <EntityDialog open={!!editSession} onClose={() => setEditSession(undefined)} title="Edit session" table="deliverysession" record={editSession}
-        only={["name", "start", "end", "venueid", "instructorid", "attendance", "sessionstatus"]} onSaved={() => act(async () => {}, "Session updated")} />
+        only={["name", "start", "end", "deliverymode", "personid", "attendance", "sessionstatus"]} onSaved={() => act(async () => {}, "Session updated")} />
       <IncidentDialog open={addInc} onClose={() => setAddInc(false)} b={b} ref={ref} />
       <PromptDialog open={!!resolve} title="Resolve incident" label="Resolution" confirm="Resolve" required onClose={() => setResolve(undefined)}
         onSubmit={(t) => resolve && act(() => resolveIncident(s, b, resolve, t), "Incident resolved")} />
@@ -576,8 +551,7 @@ function Stage5({ b, ref }: PanelProps) {
 
 function IncidentDialog({ open, onClose, b, ref }: { open: boolean; onClose: () => void; b: Bundle; ref: Ref }) {
   const { s, busy, act } = useWf();
-  const [f, setF] = useState({ name: "", category: null as number | null, severity: null as number | null, owner: "", due: "" });
-  const ownerName = ref.positions.find((p) => p.amp_positionid === f.owner)?.amp_name;
+  const [f, setF] = useState({ name: "", category: null as number | null, severity: null as number | null, due: "" });
   return (
     <Dialog open={open} onOpenChange={(_, d) => !d.open && onClose()}>
       <DialogSurface>
@@ -595,11 +569,6 @@ function IncidentDialog({ open, onClose, b, ref }: { open: boolean; onClose: () 
                 {choiceOptions("severity").map((o) => <Option key={o.value} value={String(o.value)}>{o.label}</Option>)}
               </Dropdown>
             </Field>
-            <Field label="Owner Position">
-              <Dropdown value={ownerName ?? ""} onOptionSelect={(_, d) => setF({ ...f, owner: d.optionValue! })}>
-                {ref.positions.map((p) => <Option key={p.amp_positionid} value={p.amp_positionid}>{p.amp_name}</Option>)}
-              </Dropdown>
-            </Field>
             <Field label="Due Date"><Input type="date" value={f.due} onChange={(_, d) => setF({ ...f, due: d.value })} /></Field>
           </DialogContent>
           <DialogActions>
@@ -607,9 +576,8 @@ function IncidentDialog({ open, onClose, b, ref }: { open: boolean; onClose: () 
             <Button appearance="primary" disabled={busy || !f.name.trim()} onClick={() => act(async () => {
               await addIncident(s, ref, b, {
                 amp_name: f.name.trim(), amp_category: f.category, amp_severity: f.severity, amp_duedate: f.due || null,
-                ...(f.owner ? bind("ownerpositionid", "position", f.owner) : {}), _ownerPositionName: ownerName,
               });
-              setF({ name: "", category: null, severity: null, owner: "", due: "" });
+              setF({ name: "", category: null, severity: null, due: "" });
               onClose();
             }, "Incident added and assigned")}>Add incident</Button>
           </DialogActions>
@@ -621,15 +589,13 @@ function IncidentDialog({ open, onClose, b, ref }: { open: boolean; onClose: () 
 
 // ---- Stage 6: Graduate outcomes -------------------------------------------------------------
 function Stage6({ b }: PanelProps) {
-  const { s } = useWf();
   const g = b.rec.graduateoutcome;
   const errs = graduateErrors(g);
   return (
     <Section title="Graduate outcomes">
-      <Who positions={[POS.REC]} />
       <Text size={200}>Turn "Applicable" off to complete this stage as N/A. Counts must not increase down the funnel: Eligible ≥ Consented ≥ Job Ready ≥ Placement Pool ≥ Shortlisted ≥ Placed.</Text>
       <RecForm b={b} table="graduateoutcome" only={["applicable", "eligible", "consented", "jobready", "placementpool", "shortlisted", "placed", "evidence", "comment"]}
-        editable={isOpen(b, 6) && s.has(POS.REC)} />
+        editable={isOpen(b, 6)} />
       {isOpen(b, 6) && <Errors list={errs} />}
     </Section>
   );
@@ -638,13 +604,12 @@ function Stage6({ b }: PanelProps) {
 // ---- Stage 7: Reporting & improvement --------------------------------------------------------
 function Stage7({ b, ref }: PanelProps) {
   const { s, busy, act } = useWf();
-  const [f, setF] = useState({ name: "", owner: "", due: "" });
+  const [f, setF] = useState({ name: "", due: "" });
   const open = isOpen(b, 7);
   return (
     <>
       <Section title="Performance report & course review">
-        <Who positions={[POS.AOS]} />
-        <RecForm b={b} table="improvementreview" only={["reportfile", "reviewcompleted", "comment"]} editable={open && s.has(POS.AOS)} />
+        <RecForm b={b} table="improvementreview" only={["reportfile", "reviewcompleted", "comment"]} editable={open} />
       </Section>
       <Section title={`Improvement actions (${b.actions.filter((a) => choiceLabel("actionstatus", a.amp_actionstatus) !== "Done").length} open)`}>
         <DataTable<Rec>
@@ -653,25 +618,19 @@ function Stage7({ b, ref }: PanelProps) {
           empty="No improvement actions."
           columns={[
             { key: "n", label: "Improvement action", render: (a) => a.amp_name },
-            { key: "o", label: "Owner Position", render: (a) => lname(a, "ownerpositionid") },
             { key: "d", label: "Due", render: (a) => fmtDate(a.amp_duedate) },
             { key: "s", label: "Status", render: (a) => <StatusBadge value={choiceLabel("actionstatus", a.amp_actionstatus)} /> },
-            { key: "x", label: "", render: (a) => choiceLabel("actionstatus", a.amp_actionstatus) !== "Done" && s.has(lname(a, "ownerpositionid"))
+            { key: "x", label: "", render: (a) => choiceLabel("actionstatus", a.amp_actionstatus) !== "Done"
               ? <Button size="small" disabled={busy} onClick={() => act(() => completeImprovementAction(s, b, a), "Action done")}>Mark done</Button> : null },
           ]}
         />
-        {open && s.has(POS.AOS) && (
-          <div style={{ display: "grid", gridTemplateColumns: "2fr 1.4fr 1fr auto", gap: 8, alignItems: "end" }}>
+        {open && (
+          <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr auto", gap: 8, alignItems: "end" }}>
             <Field label="Improvement Action" required><Input value={f.name} onChange={(_, d) => setF({ ...f, name: d.value })} /></Field>
-            <Field label="Owner Position" required>
-              <Dropdown value={ref.positions.find((p) => p.amp_positionid === f.owner)?.amp_name ?? ""} onOptionSelect={(_, d) => setF({ ...f, owner: d.optionValue! })}>
-                {ref.positions.map((p) => <Option key={p.amp_positionid} value={p.amp_positionid}>{p.amp_name}</Option>)}
-              </Dropdown>
-            </Field>
             <Field label="Due Date" required><Input type="date" value={f.due} onChange={(_, d) => setF({ ...f, due: d.value })} /></Field>
             <Button disabled={busy} onClick={() => act(async () => {
-              await addImprovementAction(s, ref, b, f.name.trim(), f.owner, ref.positions.find((p) => p.amp_positionid === f.owner)?.amp_name ?? "", f.due);
-              setF({ name: "", owner: "", due: "" });
+              await addImprovementAction(s, ref, b, f.name.trim(), f.due);
+              setF({ name: "", due: "" });
             }, "Improvement action assigned")}>Add</Button>
           </div>
         )}
@@ -685,8 +644,7 @@ function Stage8({ b }: PanelProps) {
   const { s } = useWf();
   return (
     <Section title="Final closure">
-      <Who positions={[POS.AM]} />
-      <RecForm b={b} table="closure" only={["operationalclosed", "financialclosed", "lessons"]} editable={isOpen(b, 8) && s.isManager}
+      <RecForm b={b} table="closure" only={["operationalclosed", "financialclosed", "lessons"]} editable={isOpen(b, 8)}
         transform={(p) => ({ ...p, ...bind("closedbyid", "systemuser", s.userId), amp_closedon: new Date().toISOString() })} />
     </Section>
   );

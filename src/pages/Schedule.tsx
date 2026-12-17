@@ -20,7 +20,7 @@ function SessionLine({ r }: { r: Rec }) {
       <div style={{ flex: 1, display: "flex", flexDirection: "column" }}>
         <Text weight="semibold">{r.amp_name}</Text>
         <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>
-          {lname(r, "programid")}{lname(r, "venueid") ? ` · ${lname(r, "venueid")}` : ""}{lname(r, "instructorid") ? ` · ${lname(r, "instructorid")}` : ""}
+          {lname(r, "programid")}{choiceLabel("deliverymode", r.amp_deliverymode) ? ` · ${choiceLabel("deliverymode", r.amp_deliverymode)}` : lname(r, "venueid") ? ` · ${lname(r, "venueid")}` : ""}{lname(r, "personid") ? ` · ${lname(r, "personid")}` : ""}
         </Text>
       </div>
       <StatusBadge value={choiceLabel("sessionstatus", r.amp_sessionstatus) || "Scheduled"} />
@@ -118,8 +118,8 @@ export function SchedulePage() {
               { key: "t", label: "Time", render: (r) => `${time(r.amp_start)}${r.amp_end ? `–${time(r.amp_end)}` : ""}` },
               { key: "n", label: "Session", render: (r) => r.amp_name },
               { key: "p", label: "Program", render: (r) => lname(r, "programid") },
-              { key: "v", label: "Venue", render: (r) => lname(r, "venueid") || "—" },
-              { key: "i", label: "Instructor", render: (r) => lname(r, "instructorid") || "—" },
+              { key: "v", label: "Mode / venue", render: (r) => choiceLabel("deliverymode", r.amp_deliverymode) || lname(r, "venueid") || "—" },
+              { key: "i", label: "Instructor", render: (r) => lname(r, "personid") || "—" },
               { key: "a", label: "Attendance", render: (r) => r.amp_attendance ?? "—" },
               { key: "s", label: "Status", render: (r) => <StatusBadge value={choiceLabel("sessionstatus", r.amp_sessionstatus) || "Scheduled"} /> },
             ]} />

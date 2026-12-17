@@ -68,13 +68,6 @@ export const dataSourcesInfo = {
     "dataSourceType": "Dataverse",
     "apis": {}
   },
-  "contacts": {
-    "tableId": "",
-    "version": "",
-    "primaryKey": "contactid",
-    "dataSourceType": "Dataverse",
-    "apis": {}
-  },
   "transactioncurrencies": {
     "tableId": "",
     "version": "",
@@ -107,13 +100,6 @@ export const dataSourcesInfo = {
     "tableId": "",
     "version": "",
     "primaryKey": "amp_deliverysessionid",
-    "dataSourceType": "Dataverse",
-    "apis": {}
-  },
-  "amp_employeepositions": {
-    "tableId": "",
-    "version": "",
-    "primaryKey": "amp_employeepositionid",
     "dataSourceType": "Dataverse",
     "apis": {}
   },
@@ -173,13 +159,6 @@ export const dataSourcesInfo = {
     "dataSourceType": "Dataverse",
     "apis": {}
   },
-  "amp_instructors": {
-    "tableId": "",
-    "version": "",
-    "primaryKey": "amp_instructorid",
-    "dataSourceType": "Dataverse",
-    "apis": {}
-  },
   "amp_instructorsetups": {
     "tableId": "",
     "version": "",
@@ -222,17 +201,17 @@ export const dataSourcesInfo = {
     "dataSourceType": "Dataverse",
     "apis": {}
   },
+  "amp_persons": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "amp_personid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
   "amp_permits": {
     "tableId": "",
     "version": "",
     "primaryKey": "amp_permitid",
-    "dataSourceType": "Dataverse",
-    "apis": {}
-  },
-  "amp_positions": {
-    "tableId": "",
-    "version": "",
-    "primaryKey": "amp_positionid",
     "dataSourceType": "Dataverse",
     "apis": {}
   },
@@ -345,6 +324,13 @@ export const dataSourcesInfo = {
     "tableId": "",
     "version": "",
     "primaryKey": "amp_venueoptionid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "amp_venues": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "amp_venueid",
     "dataSourceType": "Dataverse",
     "apis": {}
   },

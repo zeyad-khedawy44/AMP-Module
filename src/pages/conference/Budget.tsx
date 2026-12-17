@@ -1,21 +1,19 @@
 // Budget & costs — the financial layer (CLAUDE.md §4.9), behind the amp_FeatureFinance flag (F10).
+import { RecordLink } from "../Details";
 import { Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Text, tokens } from "@fluentui/react-components";
 import { useMemo, useState } from "react";
 import { DataTable } from "../../components/DataTable";
 import { EntityForm } from "../../components/EntityForm";
 import { ErrorNote, Loading, PageHeader, Section, Stat, StatusBadge, fmtDate, useAction, useStyles } from "../../components/ui";
-import { CPOS } from "../../lib/conference/config";
 import { awardQuotation, computeTotals, currencyBind, isClosed, money, recalc, saveTotals, type ConfBundle } from "../../lib/conference/engine";
 import { closingReportHtml, printHtml } from "../../lib/conference/print";
 import { useTable } from "../../lib/dv";
 import { useRefreshAll } from "../../lib/hooks";
 import { bind, choiceLabel, lid, lname, type Rec } from "../../lib/model";
-import { useSession } from "../../lib/session";
 import { budgetLineColumns, budgetLineForm } from "./ConfPanels";
 import { ConfPicker, Crud, useConf, useConfRef, useFeature, useSelectedConf } from "./common";
 
 const lbl = (set: string, v: unknown) => choiceLabel(set, v as number);
-const FINANCE = ["Finance — PMB", "Finance — Treasury", CPOS.PROD];
 
 function LineDialog({ cb, line, canEdit, onClose }: { cb: ConfBundle; line: Rec; canEdit: boolean; onClose: () => void }) {
   const refresh = useRefreshAll();
@@ -32,7 +30,7 @@ function LineDialog({ cb, line, canEdit, onClose }: { cb: ConfBundle; line: Rec;
             <div style={{ height: 12 }} />
             <Crud title="Quotations" table="quotation" rows={quotes.data ?? []} canEdit={canEdit} addLabel="Add quotation" empty="No quotations yet."
               columns={[
-                { key: "v", label: "Vendor", render: (r) => lname(r, "vendorid") },
+                { key: "v", label: "Vendor", render: (r) => <RecordLink to={lid(r, "vendorid") && `/people/${lid(r, "vendorid")}`}>{lname(r, "vendorid")}</RecordLink> },
                 { key: "a", label: "Amount", render: (r) => money(cb.program, r.amp_amount), sortValue: (r) => Number(r.amp_amount ?? 0) },
                 { key: "u", label: "Valid until", render: (r) => fmtDate(r.amp_validuntil) },
                 { key: "w", label: "Awarded", render: (r) => (r.amp_awarded ? "✔ Awarded" : canEdit ? <Button size="small" disabled={busy} onClick={(e) => { e.stopPropagation(); run(async () => { await awardQuotation(quotes.data ?? [], r, line); await refresh(); onClose(); }, "Quotation awarded"); }}>Award</Button> : "") },
@@ -60,7 +58,6 @@ function LineDialog({ cb, line, canEdit, onClose }: { cb: ConfBundle; line: Rec;
 
 export function BudgetPage() {
   const st = useStyles();
-  const s = useSession();
   const enabled = useFeature("amp_FeatureFinance", true);
   const { ref } = useConfRef();
   const sel = useSelectedConf();
@@ -71,7 +68,7 @@ export function BudgetPage() {
   const t = useMemo(() => (cb ? computeTotals(cb) : undefined), [cb]);
   if (!enabled) return <div className={st.page}><PageHeader title="Budget & costs" /><Text>The financial layer is switched off (environment variable amp_FeatureFinance).</Text></div>;
   if (sel.isLoading) return <Loading />;
-  const canEdit = !!cb && !isClosed(cb) && s.confHas(...FINANCE);
+  const canEdit = !!cb && !isClosed(cb);
   const p = cb?.program;
   return (
     <div className={st.page}>
@@ -111,8 +108,25 @@ export function BudgetPage() {
           <Crud title="Budget lines" table="budgetline" rows={cb.budgetlines} canEdit={canEdit} addLabel="Add budget line" onRow={setLine}
             empty="No budget lines yet. Set the target budget before the event, one line per cost item."
             columns={budgetLineColumns(cb)} form={budgetLineForm(cb)}
+            search={(r) => [r.amp_name, lname(r, "vendorid"), lname(r, "costcategoryid"), lname(r, "producttypeid")].join(" ")}
+            filters={[
+              { key: "cat", label: "Category", value: (r) => lname(r, "costcategoryid") },
+              { key: "status", label: "Status", value: (r) => lbl("linestatus", r.amp_linestatus) },
+              { key: "done", label: "Done", value: (r) => (r.amp_isdone ? "Done" : "Plan only"), order: ["Done", "Plan only"] },
+              { key: "pay", label: "Payment", value: (r) => lbl("linepaymentstatus", r.amp_paymentstatus) },
+              { key: "ws", label: "Workshop", value: (r) => lname(r, "workshopid") || "Conference level" },
+              { key: "vendor", label: "Vendor", value: (r) => lname(r, "vendorid") },
+              { key: "due", label: "Due", kind: "date", value: (r) => r.amp_duedate },
+            ]}
             actions={<Text size={200}>✔ done (contracted or later) · ○ plan only</Text>} />
           <Crud title="Payments" table="payment" rows={cb.payments} canEdit={canEdit} addLabel="Add payment"
+            search={(r) => [r.amp_name, r.amp_invoicenumber, r.amp_ponumber, lname(r, "budgetlineid"), lname(r, "sponsorshipid"), lname(r, "partnerid")].join(" ")}
+            filters={[
+              { key: "dir", label: "Direction", value: (r) => lbl("paymentdirection", r.amp_direction) },
+              { key: "type", label: "Type", value: (r) => lbl("paymenttype", r.amp_paymenttype) },
+              { key: "status", label: "Status", value: (r) => lbl("paymentrecordstatus", r.amp_paymentstatus) },
+              { key: "due", label: "Due", kind: "date", value: (r) => r.amp_duedate },
+            ]}
             columns={[
               { key: "n", label: "Payment", render: (r) => r.amp_name },
               { key: "dir", label: "Direction", render: (r) => lbl("paymentdirection", r.amp_direction) },

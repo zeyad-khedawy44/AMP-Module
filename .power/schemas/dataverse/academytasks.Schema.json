@@ -270,22 +270,6 @@
           "x-ms-schema-name": "amp_notes",
           "maxLength": 4000
         },
-        "amp_positionid": {
-          "type": "string",
-          "title": "Position Context",
-          "x-ms-dataverse-attribute": "amp_positionid",
-          "x-ms-dataverse-type": "LookupType",
-          "x-ms-schema-name": "amp_positionid"
-        },
-        "amp_positionidname": {
-          "type": "string",
-          "title": "amp_positionidname",
-          "x-ms-dataverse-attribute": "amp_positionidname",
-          "x-ms-dataverse-type": "StringType",
-          "x-ms-schema-name": "amp_positionidName",
-          "x-ms-read-only": true,
-          "maxLength": 200
-        },
         "amp_priority": {
           "type": "string",
           "title": "Priority",

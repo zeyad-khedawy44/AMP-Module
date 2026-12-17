@@ -1,8 +1,7 @@
 // Loads the Conference configuration into DT New (CLAUDE.md §12 step 1). Data rows only — no customizations, nothing published.
-//   1. Back-fills amp_entity on existing rows (Academy; Shared for the 5 shared Positions and Academy master data)
+//   1. Back-fills amp_entity on existing rows (Academy; Shared for Academy master data)
 //   2. Creates the 13 Conference stage definitions (gate mode Prerequisites) and links prerequisites (N:N)
-//   3. Creates the placeholder Conference Positions (TODO(BIZ))
-//   4. Seeds the Conference master data (§7.3)
+//   3. Seeds the Conference master data (§7.3)
 // Safe to re-run. Use --dry-run to only report what would change.
 //
 // IMPORTANT: run this only together with (or after) pushing the new app. The app version that is live before this
@@ -10,7 +9,7 @@
 //
 //   cd tools/dataverse && node seed-conference.mjs [--dry-run]
 import { api, ORG } from "./dv.mjs";
-import { CONF_MASTER_DATA, CONF_POSITIONS, CONF_STAGES, SHARED_POSITIONS } from "../../src/lib/conference/config.ts";
+import { CONF_MASTER_DATA, CONF_STAGES } from "../../src/lib/conference/config.ts";
 import { choices } from "../../src/lib/schemaDef.ts";
 
 const DRY = process.argv.includes("--dry-run");
@@ -28,16 +27,11 @@ const backfill = [
   ["amp_tasks", "amp_taskid", () => C("entity", "Academy")],
   ["amp_assignments", "amp_assignmentid", () => C("entity", "Academy")],
   ["amp_masterdatas", "amp_masterdataid", () => C("entity", "Shared")],
-  ["amp_positions", "amp_positionid", (r) => C("entity", SHARED_POSITIONS.includes(r.amp_name) ? "Shared" : "Academy")],
 ];
 for (const [set, pk, val] of backfill) {
   const rows = await all(`${set}?$select=${pk},amp_name,amp_entity&$filter=amp_entity eq null`);
   for (const r of rows) { await patch(set, r[pk], { amp_entity: val(r) }); changes++; }
   log(`${set}: ${rows.length} row(s) back-filled`);
-}
-// Shared Positions created earlier as Academy
-for (const r of await all(`amp_positions?$select=amp_positionid,amp_name,amp_entity`)) {
-  if (SHARED_POSITIONS.includes(r.amp_name) && r.amp_entity !== C("entity", "Shared")) { await patch("amp_positions", r.amp_positionid, { amp_entity: C("entity", "Shared") }); changes++; log(`position ${r.amp_name} → Shared`); }
 }
 const academyStages = await all(`amp_stagedefinitions?$select=amp_stagedefinitionid,amp_entity,amp_gatemode&$filter=amp_entity eq null or amp_entity eq ${C("entity", "Academy")}`);
 for (const r of academyStages) {
@@ -78,18 +72,7 @@ if (!DRY) {
   }
 }
 
-// 3. Conference Positions (placeholders, TODO(BIZ)). Never amp_ismanager: that flag means Academy Manager rights.
-const posNames = new Set((await all("amp_positions?$select=amp_name")).map((r) => r.amp_name));
-for (const p of CONF_POSITIONS) {
-  if (posNames.has(p.name)) continue;
-  await post("amp_positions", {
-    amp_name: p.name, amp_description: p.description, amp_visiblemodules: p.modules.map((m) => C("module", m)).join(","), amp_coreactions: p.actions.join("\n"),
-    amp_cancreateprogram: false, amp_isoperations: false, amp_ismanager: false, amp_hasoverride: false, amp_entity: C("entity", "Conference"),
-  });
-  changes++; log(`+ position ${p.name}`);
-}
-
-// 4. Conference master data
+// 3. Conference master data
 const md = await all("amp_masterdatas?$select=amp_name,amp_category");
 const key = (c, n) => `${c}|${String(n).toLowerCase()}`;
 const have = new Set(md.map((m) => key(m.amp_category, m.amp_name)));

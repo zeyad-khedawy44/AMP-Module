@@ -1,10 +1,12 @@
 // Shared pieces for the Conference screens.
 import { Button, Dropdown, Option, Text, tokens } from "@fluentui/react-components";
+import { Add20Regular } from "@fluentui/react-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { DataTable, type Column } from "../../components/DataTable";
 import { EntityDialog, type EntityFormProps } from "../../components/EntityForm";
+import { emptyText, useFilters, type Facet } from "../../components/FilterPane";
 import { Section } from "../../components/ui";
 import { list } from "../../lib/dv";
 import { programLabel, usePrograms, useRefData, useRefreshAll } from "../../lib/hooks";
@@ -68,17 +70,22 @@ export function useFeature(schema: string, def = true): boolean {
 }
 
 /** A table of child records with add / edit dialogs. */
-export function Crud({ title, table, rows, columns, canEdit, addLabel, actions, empty, form, rowKey, onRow, onSaved }: {
+export function Crud({ title, table, rows, columns, canEdit, addLabel, actions, empty, form, rowKey, onRow, onSaved, filters, search }: {
   title?: ReactNode; table: TableName; rows: Rec[]; columns: Column<Rec>[]; canEdit: boolean; addLabel?: string; actions?: ReactNode; empty?: string;
   form: Omit<EntityFormProps, "table" | "record">; rowKey?: (r: Rec) => string; onRow?: (r: Rec) => void; onSaved?: (r: Rec) => void;
+  /** Optional filter pane over the rows (shown once there are more than a few rows). */
+  filters?: Facet<Rec>[]; search?: (r: Rec) => string;
 }) {
   const refresh = useRefreshAll();
+  const f = useFilters<Rec>(`crud:${table}`, rows, filters ?? [], search);
+  const showPane = !!(filters || search) && (rows.length > 3 || f.active);
   const [editing, setEditing] = useState<Rec | null>(null);
   const [adding, setAdding] = useState(false);
   const key = rowKey ?? ((r: Rec) => r[`amp_${table}id`]);
   return (
-    <Section title={title} actions={<>{actions}{canEdit && <Button appearance="primary" size="small" onClick={() => setAdding(true)}>{addLabel ?? "Add"}</Button>}</>}>
-      <DataTable rows={rows} columns={columns} rowKey={key} empty={empty} onRowClick={onRow ?? ((r) => setEditing(r))} />
+    <Section title={title} actions={<>{actions}{canEdit && <Button appearance="primary" icon={<Add20Regular />} onClick={() => setAdding(true)}>{addLabel ?? "Add"}</Button>}</>}>
+      {showPane && f.pane}
+      <DataTable rows={showPane ? f.rows : rows} columns={columns} rowKey={key} empty={showPane ? emptyText(f.active, empty ?? "No records yet.") : empty} onRowClick={onRow ?? ((r) => setEditing(r))} />
       <EntityDialog open={adding} title={addLabel ?? "Add"} table={table} {...form} onClose={() => setAdding(false)} onSaved={(r) => { refresh(); onSaved?.(r); }} />
       <EntityDialog open={!!editing} title={editing?.amp_name ?? "Edit"} table={table} record={editing ?? undefined} {...form}
         readOnly={!canEdit || form.readOnly} onClose={() => setEditing(null)} onSaved={(r) => { refresh(); onSaved?.(r); }} />

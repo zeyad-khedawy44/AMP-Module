@@ -148,6 +148,40 @@
           "x-ms-schema-name": "amp_comment",
           "maxLength": 4000
         },
+        "amp_deliverymode": {
+          "type": "string",
+          "title": "Delivery Mode",
+          "x-ms-dataverse-attribute": "amp_deliverymode",
+          "x-ms-dataverse-type": "PicklistType",
+          "x-ms-schema-name": "amp_deliverymode",
+          "enum": [
+            "On site",
+            "Hybrid",
+            "Remote"
+          ],
+          "x-ms-enum-values": [
+            749320000,
+            749320001,
+            749320002
+          ],
+          "Color": [
+            null,
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "d9d6bbc5-2cf9-f111-a2ce-00224882d001",
+          "x-ms-isGlobal": true,
+          "x-ms-optionsetdisplayname": "Delivery Mode",
+          "x-ms-optionSetType": "Picklist"
+        },
+        "amp_deliverymodename": {
+          "type": "string",
+          "title": "amp_deliverymodename",
+          "x-ms-dataverse-attribute": "amp_deliverymodename",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "amp_deliverymodeName",
+          "x-ms-read-only": true
+        },
         "amp_expectedcount": {
           "type": "string",
           "title": "Expected Count",
@@ -279,22 +313,6 @@
           "x-ms-dataverse-primary-id": true,
           "required": true,
           "x-ms-keyType": "primary"
-        },
-        "amp_ownerpositionid": {
-          "type": "string",
-          "title": "Owner Position",
-          "x-ms-dataverse-attribute": "amp_ownerpositionid",
-          "x-ms-dataverse-type": "LookupType",
-          "x-ms-schema-name": "amp_ownerpositionid"
-        },
-        "amp_ownerpositionidname": {
-          "type": "string",
-          "title": "amp_ownerpositionidname",
-          "x-ms-dataverse-attribute": "amp_ownerpositionidname",
-          "x-ms-dataverse-type": "StringType",
-          "x-ms-schema-name": "amp_ownerpositionidName",
-          "x-ms-read-only": true,
-          "maxLength": 200
         },
         "amp_paymentmethodid": {
           "type": "string",

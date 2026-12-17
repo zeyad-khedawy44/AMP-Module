@@ -90,7 +90,6 @@ export interface Amp_programsBase {
   amp_noworkshops?: boolean;
   amp_objective: string;
   amp_overallprogress?: number;
-  "amp_ownerpositionid@odata.bind"?: string;
   "amp_partnerid@odata.bind"?: string;
   amp_partnershareamount?: number;
   amp_partnersharepercent?: number;
@@ -149,7 +148,6 @@ export interface Amp_programs extends Amp_programsBase {
   amp_marketingspend_base?: number;
   amp_netresult_base?: number;
   amp_noworkshopsname?: string;
-  amp_ownerpositionidname?: string;
   amp_partneridname?: string;
   amp_partnershareamount_base?: number;
   amp_partnersharetypename?: string;
@@ -192,8 +190,6 @@ export interface Amp_programs extends Amp_programsBase {
   _amp_currentstageid_value?: string;
   amp_greenlightbyid?: object;
   _amp_greenlightbyid_value?: string;
-  amp_ownerpositionid?: object;
-  _amp_ownerpositionid_value?: string;
   amp_partnerid?: object;
   _amp_partnerid_value?: string;
   amp_programownerid?: object;

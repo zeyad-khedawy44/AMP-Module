@@ -26,7 +26,6 @@ export const Amp_sponsorshipsstatuscode = {
 export type Amp_sponsorshipsstatuscode = keyof typeof Amp_sponsorshipsstatuscode;
 
 export interface Amp_sponsorshipsBase {
-  "amp_accountid@odata.bind": string;
   amp_amount?: number;
   amp_amountreceived?: number;
   amp_boothdepth?: number;
@@ -38,6 +37,7 @@ export interface Amp_sponsorshipsBase {
   amp_needspower?: boolean;
   "amp_programid@odata.bind": string;
   amp_source?: Amp_sponsorshipsamp_source;
+  "amp_sponsorid@odata.bind": string;
   "amp_sponsorpackageid@odata.bind"?: string;
   amp_sponsorshipid: string;
   amp_sponsorshipstatus?: Amp_sponsorshipsamp_sponsorshipstatus;
@@ -53,13 +53,12 @@ export interface Amp_sponsorshipsBase {
 }
 
 export interface Amp_sponsorships extends Amp_sponsorshipsBase {
-  amp_accountidname?: string;
-  amp_accountidyominame?: string;
   amp_amount_base?: number;
   amp_amountreceived_base?: number;
   amp_needspowername?: string;
   amp_programidname?: string;
   amp_sourcename?: string;
+  amp_sponsoridname?: string;
   amp_sponsorpackageidname?: string;
   amp_sponsorshipstatusname?: string;
   createdbyname?: string;
@@ -80,10 +79,10 @@ export interface Amp_sponsorships extends Amp_sponsorshipsBase {
   statuscodename?: string;
   transactioncurrencyidname?: string;
   versionnumber?: number;
-  amp_accountid?: object;
-  _amp_accountid_value?: string;
   amp_programid?: object;
   _amp_programid_value?: string;
+  amp_sponsorid?: object;
+  _amp_sponsorid_value?: string;
   amp_sponsorpackageid?: object;
   _amp_sponsorpackageid_value?: string;
   createdby?: object;

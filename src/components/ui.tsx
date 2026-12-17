@@ -1,37 +1,46 @@
 // Shared UI primitives.
 import {
-  Badge, Button, Card, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, MessageBar, MessageBarBody,
-  ProgressBar, Spinner, Text, Toast, ToastBody, ToastTitle, makeStyles, tokens, useToastController, type BadgeProps,
+  Button, Card, FluentProvider, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, MessageBar, MessageBarBody,
+  ProgressBar, Spinner, Text, Toast, ToastBody, ToastTitle, makeStyles, tokens, useToastController,
 } from "@fluentui/react-components";
-import { useState, type ReactNode } from "react";
+import { useContext, useState, type ReactNode } from "react";
+import mark from "../assets/andalusia-mark.png?inline";
+import { EntityContext } from "../lib/entity";
+import { onBrandTheme } from "../lib/theme";
 import { RuleError } from "../lib/workflow";
 
 export const TOASTER_ID = "app-toaster";
 
 export const useStyles = makeStyles({
-  page: { display: "flex", flexDirection: "column", gap: "16px", padding: "20px 24px 40px", maxWidth: "1400px", margin: "0 auto", width: "100%", boxSizing: "border-box" },
+  page: { display: "flex", flexDirection: "column", gap: "20px", padding: "24px clamp(16px, 2.5vw, 48px) 48px", maxWidth: "1440px", margin: "0 auto", width: "100%", minWidth: 0, boxSizing: "border-box" },
   header: { display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: "12px", flexWrap: "wrap" },
-  grid: { display: "grid", gap: "12px", gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))" },
-  grid2: { display: "grid", gap: "16px", gridTemplateColumns: "repeat(auto-fit, minmax(380px, 1fr))" },
+  grid: { display: "grid", gap: "16px", gridTemplateColumns: "repeat(auto-fit, minmax(min(150px, 100%), 1fr))" },
+  grid2: { display: "grid", gap: "16px", gridTemplateColumns: "repeat(auto-fit, minmax(min(380px, 100%), 1fr))" },
   row: { display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" },
-  card: { padding: "16px", display: "flex", flexDirection: "column", gap: "10px" },
-  stat: { padding: "14px 16px", display: "flex", flexDirection: "column", gap: "4px" },
+  card: {
+    padding: "20px 24px", display: "flex", flexDirection: "column", gap: "12px", borderRadius: "16px",
+    border: "1px solid var(--ds-color-border)", boxShadow: "var(--ds-shadow-sm)", background: "var(--ds-color-surface-raised)",
+  },
+  sectionTitle: { fontSize: "18px", fontWeight: 700, lineHeight: 1.3 },
   muted: { color: tokens.colorNeutralForeground3 },
   tableWrap: { overflowX: "auto" },
-  formGrid: { display: "grid", gap: "12px 16px", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))" },
+  formGrid: { display: "grid", gap: "12px 16px", gridTemplateColumns: "repeat(auto-fill, minmax(min(240px, 100%), 1fr))" },
   full: { gridColumn: "1 / -1" },
 });
 
-export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) {
-  const s = useStyles();
+/** Teal page banner with the Andalusia watermark (AAMS design system). The eyebrow defaults to the selected entity. */
+export function PageHeader({ title, subtitle, actions, eyebrow, badge }: { title: string; subtitle?: string; actions?: ReactNode; eyebrow?: string; badge?: ReactNode }) {
+  const entity = useContext(EntityContext)?.entity;
   return (
-    <div className={s.header}>
-      <div>
-        <Text as="h1" size={700} weight="semibold" block>{title}</Text>
-        {subtitle && <Text className={s.muted}>{subtitle}</Text>}
+    <header className="page-header ds-on-inverse" style={{ ["--page-mark" as string]: `url(${mark})` }}>
+      <span className="page-header-mark" aria-hidden="true" />
+      <div className="page-header-text">
+        {(eyebrow ?? entity) && <div className="page-eyebrow">{eyebrow ?? entity}</div>}
+        <div className="page-title-row"><h1>{title}</h1>{badge}</div>
+        {subtitle && <p className="page-subtitle">{subtitle}</p>}
       </div>
-      {actions && <div className={s.row}>{actions}</div>}
-    </div>
+      {actions && <FluentProvider theme={onBrandTheme} className="page-header-actions">{actions}</FluentProvider>}
+    </header>
   );
 }
 
@@ -41,7 +50,7 @@ export function Section({ title, actions, children }: { title?: ReactNode; actio
     <Card className={s.card}>
       {(title || actions) && (
         <div className={s.header} style={{ alignItems: "center" }}>
-          {title && <Text size={500} weight="semibold">{title}</Text>}
+          {title && <Text className={s.sectionTitle}>{title}</Text>}
           {actions && <div className={s.row}>{actions}</div>}
         </div>
       )}
@@ -50,15 +59,14 @@ export function Section({ title, actions, children }: { title?: ReactNode; actio
   );
 }
 
+/** KPI tile: gold analytics lane. */
 export function Stat({ label, value, hint, tone }: { label: string; value: ReactNode; hint?: string; tone?: "danger" | "warning" | "success" }) {
-  const s = useStyles();
-  const color = tone === "danger" ? tokens.colorPaletteRedForeground1 : tone === "warning" ? tokens.colorPaletteDarkOrangeForeground1 : tone === "success" ? tokens.colorPaletteGreenForeground1 : tokens.colorBrandForeground1;
   return (
-    <Card className={s.stat}>
-      <Text size={200} className={s.muted}>{label}</Text>
-      <Text size={700} weight="semibold" style={{ color }}>{value}</Text>
-      {hint && <Text size={200} className={s.muted}>{hint}</Text>}
-    </Card>
+    <div className="stat-card">
+      <div className="stat-label">{label}</div>
+      <div className={`stat-value${tone ? ` tone-${tone}` : ""}`}>{value}</div>
+      {hint && <div className="stat-hint">{hint}</div>}
+    </div>
   );
 }
 
@@ -72,20 +80,25 @@ export function Meter({ label, value }: { label: string; value: number }) {
   );
 }
 
-const TONES: Record<string, BadgeProps["color"]> = {
+type FluentTone = "success" | "brand" | "warning" | "danger" | "informative" | "subtle";
+const TONES: Record<string, FluentTone> = {
   Completed: "success", Done: "success", Approved: "success", Go: "success", Resolved: "success", Won: "success", Contracted: "success", Ready: "success", Delivered: "success", Available: "success", Healthy: "success", Selected: "success",
   Active: "brand", "In Progress": "brand", Preparing: "brand", Submitted: "brand", "Ready for Manager": "brand", Open: "brand", Scheduled: "brand",
   "On Hold": "warning", "Conditional Go": "warning", Returned: "warning", Limited: "warning", "Below Target": "warning", Medium: "warning", Shortlisted: "warning", Overdue: "danger",
   Yes: "success", Confirmed: "success", Agreed: "success", Obtained: "success", Paid: "success", Accepted: "success", Complimentary: "success",
   No: "danger", Declined: "danger", "Follow-up": "warning", "In discussion": "brand", "Yes from contact": "brand", Considering: "informative", Invited: "informative",
   "Not contacted": "informative", "Not started": "informative", "Partly paid": "warning", Unpaid: "warning", "Deposit paid": "warning", Quoted: "informative", Ordered: "brand",
+  Live: "success", Ended: "subtle", New: "informative", Contacted: "brand", Qualified: "brand", Registered: "success",
+  "In production": "brand", "In review": "warning", Monitoring: "brand",
   Requested: "warning", Booked: "success", "Not needed": "subtle", Invoiced: "brand", Postponed: "warning", Refunded: "subtle",
   Cancelled: "subtle", "N/A": "subtle", Upcoming: "informative", Planned: "informative", Draft: "informative", "Not Started": "informative",
   "No-Go": "danger", High: "danger", Critical: "danger", Unavailable: "danger", Negative: "danger", Rejected: "danger", Lost: "danger", Blocked: "danger",
 };
+/** Fluent-style tone → design-system badge tone. */
+const BADGE_CLASS: Record<FluentTone, string> = { success: "success", brand: "confirmed", warning: "pending", danger: "urgent", informative: "info", subtle: "draft" };
 export function StatusBadge({ value }: { value?: string }) {
   if (!value) return <Text size={200}>—</Text>;
-  return <Badge appearance="tint" color={TONES[value] ?? "informative"}>{value}</Badge>;
+  return <span className={`badge badge-${BADGE_CLASS[TONES[value] ?? "informative"]}`}>{value}</span>;
 }
 
 export function Loading({ label = "Loading…" }: { label?: string }) {

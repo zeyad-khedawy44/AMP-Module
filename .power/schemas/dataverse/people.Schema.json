@@ -1,13 +1,13 @@
 {
-  "name": "amp_instructor",
-  "title": "Instructors",
+  "name": "amp_person",
+  "title": "People",
   "schema": {
     "type": "array",
     "items": {
       "type": "object",
       "x-ms-dataverse-entity": true,
-      "x-ms-dataverse-entityset": "amp_instructors",
-      "x-ms-dataverse-primary-id": "amp_instructorid",
+      "x-ms-dataverse-entityset": "amp_persons",
+      "x-ms-dataverse-primary-id": "amp_personid",
       "x-ms-dataverse-primary-name": "amp_name",
       "properties": {
         "amp_availability": {
@@ -44,6 +44,45 @@
           "x-ms-schema-name": "amp_availabilityName",
           "x-ms-read-only": true
         },
+        "amp_city": {
+          "type": "string",
+          "title": "City",
+          "x-ms-dataverse-attribute": "amp_city",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_city",
+          "maxLength": 100
+        },
+        "amp_country": {
+          "type": "string",
+          "title": "Country",
+          "x-ms-dataverse-attribute": "amp_country",
+          "x-ms-dataverse-type": "PicklistType",
+          "x-ms-schema-name": "amp_country",
+          "enum": [
+            "Egypt",
+            "KSA"
+          ],
+          "x-ms-enum-values": [
+            749320000,
+            749320001
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "896494bd-f1f6-f111-a2d0-00224882d001",
+          "x-ms-isGlobal": true,
+          "x-ms-optionsetdisplayname": "Country",
+          "x-ms-optionSetType": "Picklist"
+        },
+        "amp_countryname": {
+          "type": "string",
+          "title": "amp_countryname",
+          "x-ms-dataverse-attribute": "amp_countryname",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "amp_countryName",
+          "x-ms-read-only": true
+        },
         "amp_email": {
           "type": "string",
           "title": "Email",
@@ -51,16 +90,6 @@
           "x-ms-dataverse-type": "StringType",
           "x-ms-schema-name": "amp_email",
           "maxLength": 200
-        },
-        "amp_instructorid": {
-          "type": "string",
-          "title": "Instructor",
-          "x-ms-dataverse-attribute": "amp_instructorid",
-          "x-ms-dataverse-type": "UniqueidentifierType",
-          "x-ms-schema-name": "amp_instructorId",
-          "x-ms-dataverse-primary-id": true,
-          "required": true,
-          "x-ms-keyType": "primary"
         },
         "amp_level": {
           "type": "string",
@@ -99,6 +128,14 @@
           "x-ms-schema-name": "amp_levelName",
           "x-ms-read-only": true
         },
+        "amp_linkedin": {
+          "type": "string",
+          "title": "LinkedIn Profile",
+          "x-ms-dataverse-attribute": "amp_linkedin",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_linkedin",
+          "maxLength": 1000
+        },
         "amp_name": {
           "type": "string",
           "title": "Full Name",
@@ -119,11 +156,74 @@
         },
         "amp_organization": {
           "type": "string",
-          "title": "Organization",
+          "title": "Company / Organization",
           "x-ms-dataverse-attribute": "amp_organization",
           "x-ms-dataverse-type": "StringType",
           "x-ms-schema-name": "amp_organization",
           "maxLength": 200
+        },
+        "amp_personid": {
+          "type": "string",
+          "title": "Person",
+          "x-ms-dataverse-attribute": "amp_personid",
+          "x-ms-dataverse-type": "UniqueidentifierType",
+          "x-ms-schema-name": "amp_personId",
+          "x-ms-dataverse-primary-id": true,
+          "required": true,
+          "x-ms-keyType": "primary"
+        },
+        "amp_persontypes": {
+          "type": "string",
+          "title": "Person Types",
+          "x-ms-dataverse-attribute": "amp_persontypes",
+          "x-ms-dataverse-type": "MultiSelectPicklistType",
+          "x-ms-schema-name": "amp_persontypes",
+          "required": true,
+          "enum": [
+            "Instructor",
+            "Speaker",
+            "Board member",
+            "Chair / Moderator",
+            "Partner",
+            "Doctor",
+            "Sponsor",
+            "Vendor",
+            "Venue contact"
+          ],
+          "x-ms-enum-values": [
+            749320000,
+            749320001,
+            749320002,
+            749320003,
+            749320004,
+            749320005,
+            749320006,
+            749320007,
+            749320008
+          ],
+          "Color": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "dd5abbab-dbf8-f111-a2ce-00224882d001",
+          "x-ms-isGlobal": true,
+          "x-ms-optionsetdisplayname": "Person Type",
+          "x-ms-optionSetType": "Picklist"
+        },
+        "amp_persontypesname": {
+          "type": "string",
+          "title": "amp_persontypesname",
+          "x-ms-dataverse-attribute": "amp_persontypesname",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "amp_persontypesName",
+          "x-ms-read-only": true
         },
         "amp_phone": {
           "type": "string",
@@ -204,28 +304,19 @@
           "x-ms-schema-name": "amp_title",
           "maxLength": 100
         },
-        "amp_userid": {
+        "amp_vendorcategoryid": {
           "type": "string",
-          "title": "Linked User",
-          "x-ms-dataverse-attribute": "amp_userid",
+          "title": "Vendor Category",
+          "x-ms-dataverse-attribute": "amp_vendorcategoryid",
           "x-ms-dataverse-type": "LookupType",
-          "x-ms-schema-name": "amp_userid"
+          "x-ms-schema-name": "amp_vendorcategoryid"
         },
-        "amp_useridname": {
+        "amp_vendorcategoryidname": {
           "type": "string",
-          "title": "amp_useridname",
-          "x-ms-dataverse-attribute": "amp_useridname",
+          "title": "amp_vendorcategoryidname",
+          "x-ms-dataverse-attribute": "amp_vendorcategoryidname",
           "x-ms-dataverse-type": "StringType",
-          "x-ms-schema-name": "amp_useridName",
-          "x-ms-read-only": true,
-          "maxLength": 200
-        },
-        "amp_useridyominame": {
-          "type": "string",
-          "title": "amp_useridyominame",
-          "x-ms-dataverse-attribute": "amp_useridyominame",
-          "x-ms-dataverse-type": "StringType",
-          "x-ms-schema-name": "amp_useridYomiName",
+          "x-ms-schema-name": "amp_vendorcategoryidName",
           "x-ms-read-only": true,
           "maxLength": 200
         },
@@ -493,7 +584,7 @@
             null,
             null
           ],
-          "x-ms-optionsetmetadataid": "fc2aac6d-eff2-f111-84eb-00224882d001",
+          "x-ms-optionsetmetadataid": "74459ab3-dbf8-f111-a2ce-00224882d001",
           "x-ms-isGlobal": false,
           "x-ms-optionsetdisplayname": "Status",
           "x-ms-optionSetType": "State"
@@ -524,7 +615,7 @@
             null,
             null
           ],
-          "x-ms-optionsetmetadataid": "062bac6d-eff2-f111-84eb-00224882d001",
+          "x-ms-optionsetmetadataid": "7e459ab3-dbf8-f111-a2ce-00224882d001",
           "x-ms-isGlobal": false,
           "x-ms-optionsetdisplayname": "Status Reason",
           "x-ms-optionSetType": "Status"
@@ -561,8 +652,9 @@
         }
       },
       "required": [
-        "amp_instructorid",
         "amp_name",
+        "amp_personid",
+        "amp_persontypes",
         "createdbyyominame",
         "createdonbehalfbyyominame",
         "modifiedbyyominame",

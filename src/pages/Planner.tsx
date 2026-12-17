@@ -5,9 +5,8 @@ import { useNavigate } from "react-router-dom";
 import { Empty, Loading, PageHeader, StatusBadge, downloadCsv, fmtDate, useStyles } from "../components/ui";
 import { C, choiceLabel, lname, type Rec } from "../lib/model";
 import { useTable } from "../lib/dv";
-import { useSession } from "../lib/session";
 import { isOverdue, today } from "../lib/workflow";
-import { ofEntity, useEntity, useIsManager } from "../lib/entity";
+import { ofEntity, useEntity } from "../lib/entity";
 
 const FV = "@OData.Community.Display.V1.FormattedValue";
 type Mode = "week" | "month" | "quarter";
@@ -35,13 +34,11 @@ interface Item { id: string; kind: "Task" | "Assignment"; name: string; due: str
 
 export function PlannerPage() {
   const st = useStyles();
-  const s = useSession();
   const nav = useNavigate();
   const [mode, setMode] = useState<Mode>("week");
   const [offset, setOffset] = useState(0);
   const { entity } = useEntity();
-  const isMgr = useIsManager();
-  const tasks = useTable("task", isMgr ? {} : { filter: `_ownerid_value eq ${s.userId}` });
+  const tasks = useTable("task", {});
   const assigns = useTable("assignment", { filter: `amp_assignmentstatus eq ${C("assignmentstatus", "Open")}` });
   if (tasks.isLoading || assigns.isLoading) return <Loading />;
 
@@ -52,8 +49,8 @@ export function PlannerPage() {
       id: t.amp_taskid, kind: "Task" as const, name: t.amp_name, due: (t.amp_duedate ?? "").slice(0, 10), owner: t[`_ownerid_value${FV}`] ?? "",
       status: choiceLabel("taskstatus", t.amp_taskstatus) || "Not Started", overdue: isOverdue(t), programId: t._amp_programid_value, program: lname(t, "programid"),
     })),
-    ...ofEntity(assigns.data, entity).filter((x) => isMgr || s.positionNames.includes(x[`_amp_ownerpositionid_value${FV}`])).map((x: Rec) => ({
-      id: x.amp_assignmentid, kind: "Assignment" as const, name: x.amp_name, due: (x.amp_duedate ?? "").slice(0, 10), owner: x[`_amp_ownerpositionid_value${FV}`] ?? "",
+    ...ofEntity(assigns.data, entity).map((x: Rec) => ({
+      id: x.amp_assignmentid, kind: "Assignment" as const, name: x.amp_name, due: (x.amp_duedate ?? "").slice(0, 10), owner: x[`_amp_programid_value${FV}`] ?? "",
       status: "Open", overdue: !!x.amp_duedate && x.amp_duedate < today(), programId: x._amp_programid_value, program: lname(x, "programid"),
     })),
   ].filter((i) => i.due && i.due >= a && i.due <= b).sort((x, y) => x.due.localeCompare(y.due));
@@ -70,7 +67,7 @@ export function PlannerPage() {
   }
 
   const exportReport = () => downloadCsv(`planner-${mode}-${a}.csv`, [
-    ["Type", "Item", "Program", "Owner / Position", "Due", "Status", "Overdue"],
+    ["Type", "Item", "Program", "Owner / Program", "Due", "Status", "Overdue"],
     ...items.map((i) => [i.kind, i.name, i.program, i.owner, i.due, i.status, i.overdue ? "Yes" : "No"]),
   ]);
 
@@ -86,7 +83,7 @@ export function PlannerPage() {
         <Tab value="week">Weekly</Tab><Tab value="month">Monthly</Tab><Tab value="quarter">Quarterly</Tab>
       </TabList>
       <Text className={st.muted}>{items.length} item(s) due in this period · {items.filter((i) => i.overdue).length} overdue</Text>
-      <div style={{ display: "grid", gap: 10, gridTemplateColumns: mode === "week" ? "repeat(auto-fill, minmax(170px, 1fr))" : "repeat(auto-fill, minmax(260px, 1fr))" }}>
+      <div style={{ display: "grid", gap: 10, gridTemplateColumns: mode === "week" ? "repeat(auto-fit, minmax(min(140px, 100%), 1fr))" : "repeat(auto-fit, minmax(min(260px, 100%), 1fr))" }}>
         {buckets.map((bk) => {
           const its = items.filter((i) => i.due >= bk.from && i.due <= bk.to);
           const isToday = bk.from === today() && mode === "week";

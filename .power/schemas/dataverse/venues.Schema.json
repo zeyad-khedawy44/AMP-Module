@@ -1,73 +1,177 @@
 {
-  "name": "amp_position",
-  "title": "Positions",
+  "name": "amp_venue",
+  "title": "Venues",
   "schema": {
     "type": "array",
     "items": {
       "type": "object",
       "x-ms-dataverse-entity": true,
-      "x-ms-dataverse-entityset": "amp_positions",
-      "x-ms-dataverse-primary-id": "amp_positionid",
+      "x-ms-dataverse-entityset": "amp_venues",
+      "x-ms-dataverse-primary-id": "amp_venueid",
       "x-ms-dataverse-primary-name": "amp_name",
       "properties": {
-        "amp_cancreateprogram": {
+        "amp_address": {
           "type": "string",
-          "title": "Can Create Program",
-          "x-ms-dataverse-attribute": "amp_cancreateprogram",
-          "x-ms-dataverse-type": "BooleanType",
-          "x-ms-schema-name": "amp_cancreateprogram",
+          "title": "Address",
+          "x-ms-dataverse-attribute": "amp_address",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_address",
+          "maxLength": 300
+        },
+        "amp_city": {
+          "type": "string",
+          "title": "City",
+          "x-ms-dataverse-attribute": "amp_city",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_city",
+          "maxLength": 100
+        },
+        "amp_contactpersonid": {
+          "type": "string",
+          "title": "Contact Person",
+          "x-ms-dataverse-attribute": "amp_contactpersonid",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "amp_contactpersonid"
+        },
+        "amp_contactpersonidname": {
+          "type": "string",
+          "title": "amp_contactpersonidname",
+          "x-ms-dataverse-attribute": "amp_contactpersonidname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_contactpersonidName",
+          "x-ms-read-only": true,
+          "maxLength": 200
+        },
+        "amp_country": {
+          "type": "string",
+          "title": "Country",
+          "x-ms-dataverse-attribute": "amp_country",
+          "x-ms-dataverse-type": "PicklistType",
+          "x-ms-schema-name": "amp_country",
           "enum": [
-            "No",
-            "Yes"
+            "Egypt",
+            "KSA"
           ],
           "x-ms-enum-values": [
-            0,
-            1
+            749320000,
+            749320001
           ],
           "Color": [
             null,
             null
           ],
-          "x-ms-optionsetmetadataid": "82547a86-f1f2-f111-84eb-00224882d001",
-          "x-ms-isGlobal": false,
-          "x-ms-optionsetdisplayname": "Can Create Program",
-          "x-ms-optionSetType": "Boolean"
+          "x-ms-optionsetmetadataid": "896494bd-f1f6-f111-a2d0-00224882d001",
+          "x-ms-isGlobal": true,
+          "x-ms-optionsetdisplayname": "Country",
+          "x-ms-optionSetType": "Picklist"
         },
-        "amp_cancreateprogramname": {
+        "amp_countryname": {
           "type": "string",
-          "title": "amp_cancreateprogramname",
-          "x-ms-dataverse-attribute": "amp_cancreateprogramname",
+          "title": "amp_countryname",
+          "x-ms-dataverse-attribute": "amp_countryname",
           "x-ms-dataverse-type": "VirtualType",
-          "x-ms-schema-name": "amp_cancreateprogramName",
+          "x-ms-schema-name": "amp_countryName",
           "x-ms-read-only": true
         },
-        "amp_coreactions": {
+        "amp_email": {
           "type": "string",
-          "title": "Core Actions",
-          "x-ms-dataverse-attribute": "amp_coreactions",
+          "title": "Email",
+          "x-ms-dataverse-attribute": "amp_email",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_email",
+          "maxLength": 200
+        },
+        "amp_expodepth": {
+          "type": "string",
+          "title": "Exhibition Depth (m)",
+          "x-ms-dataverse-attribute": "amp_expodepth",
+          "x-ms-dataverse-type": "DecimalType",
+          "x-ms-schema-name": "amp_expodepth"
+        },
+        "amp_expowidth": {
+          "type": "string",
+          "title": "Exhibition Width (m)",
+          "x-ms-dataverse-attribute": "amp_expowidth",
+          "x-ms-dataverse-type": "DecimalType",
+          "x-ms-schema-name": "amp_expowidth"
+        },
+        "amp_halldepth": {
+          "type": "string",
+          "title": "Hall Depth (m)",
+          "x-ms-dataverse-attribute": "amp_halldepth",
+          "x-ms-dataverse-type": "DecimalType",
+          "x-ms-schema-name": "amp_halldepth"
+        },
+        "amp_hallwidth": {
+          "type": "string",
+          "title": "Hall Width (m)",
+          "x-ms-dataverse-attribute": "amp_hallwidth",
+          "x-ms-dataverse-type": "DecimalType",
+          "x-ms-schema-name": "amp_hallwidth"
+        },
+        "amp_name": {
+          "type": "string",
+          "title": "Name",
+          "x-ms-dataverse-attribute": "amp_name",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_name",
+          "x-ms-dataverse-primary-name": true,
+          "required": true,
+          "maxLength": 200
+        },
+        "amp_notes": {
+          "type": "string",
+          "title": "Notes",
+          "x-ms-dataverse-attribute": "amp_notes",
           "x-ms-dataverse-type": "MemoType",
-          "x-ms-schema-name": "amp_coreactions",
+          "x-ms-schema-name": "amp_notes",
           "maxLength": 4000
         },
-        "amp_description": {
+        "amp_phone": {
           "type": "string",
-          "title": "Description",
-          "x-ms-dataverse-attribute": "amp_description",
+          "title": "Phone",
+          "x-ms-dataverse-attribute": "amp_phone",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_phone",
+          "maxLength": 50
+        },
+        "amp_powernotes": {
+          "type": "string",
+          "title": "Power Socket Notes",
+          "x-ms-dataverse-attribute": "amp_powernotes",
           "x-ms-dataverse-type": "MemoType",
-          "x-ms-schema-name": "amp_description",
+          "x-ms-schema-name": "amp_powernotes",
           "maxLength": 4000
         },
-        "amp_entity": {
+        "amp_sockets": {
           "type": "string",
-          "title": "Entity",
-          "x-ms-dataverse-attribute": "amp_entity",
+          "title": "Power Socket Positions",
+          "x-ms-dataverse-attribute": "amp_sockets",
+          "x-ms-dataverse-type": "MemoType",
+          "x-ms-schema-name": "amp_sockets",
+          "maxLength": 4000
+        },
+        "amp_venueid": {
+          "type": "string",
+          "title": "Venue",
+          "x-ms-dataverse-attribute": "amp_venueid",
+          "x-ms-dataverse-type": "UniqueidentifierType",
+          "x-ms-schema-name": "amp_venueId",
+          "x-ms-dataverse-primary-id": true,
+          "required": true,
+          "x-ms-keyType": "primary"
+        },
+        "amp_venuetype": {
+          "type": "string",
+          "title": "Venue Type",
+          "x-ms-dataverse-attribute": "amp_venuetype",
           "x-ms-dataverse-type": "PicklistType",
-          "x-ms-schema-name": "amp_entity",
+          "x-ms-schema-name": "amp_venuetype",
           "required": true,
           "enum": [
-            "Academy",
-            "Conference",
-            "Shared"
+            "Venue",
+            "Hotel",
+            "Hotel and venue"
           ],
           "x-ms-enum-values": [
             749320000,
@@ -79,264 +183,17 @@
             null,
             null
           ],
-          "x-ms-optionsetmetadataid": "7a6494bd-f1f6-f111-a2d0-00224882d001",
+          "x-ms-optionsetmetadataid": "e35abbab-dbf8-f111-a2ce-00224882d001",
           "x-ms-isGlobal": true,
-          "x-ms-optionsetdisplayname": "Entity",
+          "x-ms-optionsetdisplayname": "Venue Type",
           "x-ms-optionSetType": "Picklist"
         },
-        "amp_entityname": {
+        "amp_venuetypename": {
           "type": "string",
-          "title": "amp_entityname",
-          "x-ms-dataverse-attribute": "amp_entityname",
+          "title": "amp_venuetypename",
+          "x-ms-dataverse-attribute": "amp_venuetypename",
           "x-ms-dataverse-type": "VirtualType",
-          "x-ms-schema-name": "amp_entityName",
-          "x-ms-read-only": true
-        },
-        "amp_hasoverride": {
-          "type": "string",
-          "title": "Has Override",
-          "x-ms-dataverse-attribute": "amp_hasoverride",
-          "x-ms-dataverse-type": "BooleanType",
-          "x-ms-schema-name": "amp_hasoverride",
-          "enum": [
-            "No",
-            "Yes"
-          ],
-          "x-ms-enum-values": [
-            0,
-            1
-          ],
-          "Color": [
-            null,
-            null
-          ],
-          "x-ms-optionsetmetadataid": "2b798e8d-f1f2-f111-84eb-00224882d001",
-          "x-ms-isGlobal": false,
-          "x-ms-optionsetdisplayname": "Has Override",
-          "x-ms-optionSetType": "Boolean"
-        },
-        "amp_hasoverridename": {
-          "type": "string",
-          "title": "amp_hasoverridename",
-          "x-ms-dataverse-attribute": "amp_hasoverridename",
-          "x-ms-dataverse-type": "VirtualType",
-          "x-ms-schema-name": "amp_hasoverrideName",
-          "x-ms-read-only": true
-        },
-        "amp_ismanager": {
-          "type": "string",
-          "title": "Is Academy Manager",
-          "x-ms-dataverse-attribute": "amp_ismanager",
-          "x-ms-dataverse-type": "BooleanType",
-          "x-ms-schema-name": "amp_ismanager",
-          "enum": [
-            "No",
-            "Yes"
-          ],
-          "x-ms-enum-values": [
-            0,
-            1
-          ],
-          "Color": [
-            null,
-            null
-          ],
-          "x-ms-optionsetmetadataid": "26798e8d-f1f2-f111-84eb-00224882d001",
-          "x-ms-isGlobal": false,
-          "x-ms-optionsetdisplayname": "Is Academy Manager",
-          "x-ms-optionSetType": "Boolean"
-        },
-        "amp_ismanagername": {
-          "type": "string",
-          "title": "amp_ismanagername",
-          "x-ms-dataverse-attribute": "amp_ismanagername",
-          "x-ms-dataverse-type": "VirtualType",
-          "x-ms-schema-name": "amp_ismanagerName",
-          "x-ms-read-only": true
-        },
-        "amp_isoperations": {
-          "type": "string",
-          "title": "Is Operations Position",
-          "x-ms-dataverse-attribute": "amp_isoperations",
-          "x-ms-dataverse-type": "BooleanType",
-          "x-ms-schema-name": "amp_isoperations",
-          "enum": [
-            "No",
-            "Yes"
-          ],
-          "x-ms-enum-values": [
-            0,
-            1
-          ],
-          "Color": [
-            null,
-            null
-          ],
-          "x-ms-optionsetmetadataid": "1e798e8d-f1f2-f111-84eb-00224882d001",
-          "x-ms-isGlobal": false,
-          "x-ms-optionsetdisplayname": "Is Operations Position",
-          "x-ms-optionSetType": "Boolean"
-        },
-        "amp_isoperationsname": {
-          "type": "string",
-          "title": "amp_isoperationsname",
-          "x-ms-dataverse-attribute": "amp_isoperationsname",
-          "x-ms-dataverse-type": "VirtualType",
-          "x-ms-schema-name": "amp_isoperationsName",
-          "x-ms-read-only": true
-        },
-        "amp_name": {
-          "type": "string",
-          "title": "Position Name",
-          "x-ms-dataverse-attribute": "amp_name",
-          "x-ms-dataverse-type": "StringType",
-          "x-ms-schema-name": "amp_name",
-          "x-ms-dataverse-primary-name": true,
-          "required": true,
-          "maxLength": 200
-        },
-        "amp_positionid": {
-          "type": "string",
-          "title": "Position",
-          "x-ms-dataverse-attribute": "amp_positionid",
-          "x-ms-dataverse-type": "UniqueidentifierType",
-          "x-ms-schema-name": "amp_positionId",
-          "x-ms-dataverse-primary-id": true,
-          "required": true,
-          "x-ms-keyType": "primary"
-        },
-        "amp_teamid": {
-          "type": "string",
-          "title": "Owner Team",
-          "x-ms-dataverse-attribute": "amp_teamid",
-          "x-ms-dataverse-type": "LookupType",
-          "x-ms-schema-name": "amp_teamid"
-        },
-        "amp_teamidname": {
-          "type": "string",
-          "title": "amp_teamidname",
-          "x-ms-dataverse-attribute": "amp_teamidname",
-          "x-ms-dataverse-type": "StringType",
-          "x-ms-schema-name": "amp_teamidName",
-          "x-ms-read-only": true,
-          "maxLength": 160
-        },
-        "amp_teamidyominame": {
-          "type": "string",
-          "title": "amp_teamidyominame",
-          "x-ms-dataverse-attribute": "amp_teamidyominame",
-          "x-ms-dataverse-type": "StringType",
-          "x-ms-schema-name": "amp_teamidYomiName",
-          "x-ms-read-only": true,
-          "maxLength": 160
-        },
-        "amp_visiblemodules": {
-          "type": "string",
-          "title": "Visible Modules",
-          "x-ms-dataverse-attribute": "amp_visiblemodules",
-          "x-ms-dataverse-type": "MultiSelectPicklistType",
-          "x-ms-schema-name": "amp_visiblemodules",
-          "enum": [
-            "Manager Dashboard",
-            "My Work",
-            "Tasks",
-            "Plan",
-            "Visits",
-            "Planner",
-            "Programs",
-            "Approvals",
-            "Curriculum",
-            "Commercial",
-            "Operations",
-            "Readiness",
-            "Delivery",
-            "Assessment",
-            "Finance",
-            "Schedule",
-            "Documents",
-            "Reports",
-            "History",
-            "Training",
-            "Team Members",
-            "Administration",
-            "Profile",
-            "Board",
-            "Conferences",
-            "Registration & Attendance",
-            "Scanner",
-            "Budget & Costs"
-          ],
-          "x-ms-enum-values": [
-            749320000,
-            749320001,
-            749320002,
-            749320003,
-            749320004,
-            749320005,
-            749320006,
-            749320007,
-            749320008,
-            749320009,
-            749320010,
-            749320011,
-            749320012,
-            749320013,
-            749320014,
-            749320015,
-            749320016,
-            749320017,
-            749320018,
-            749320019,
-            749320020,
-            749320021,
-            749320022,
-            749320023,
-            749320024,
-            749320025,
-            749320026,
-            749320027
-          ],
-          "Color": [
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null
-          ],
-          "x-ms-optionsetmetadataid": "f3daf66b-eef2-f111-84eb-00224882d001",
-          "x-ms-isGlobal": true,
-          "x-ms-optionsetdisplayname": "Module",
-          "x-ms-optionSetType": "Picklist"
-        },
-        "amp_visiblemodulesname": {
-          "type": "string",
-          "title": "amp_visiblemodulesname",
-          "x-ms-dataverse-attribute": "amp_visiblemodulesname",
-          "x-ms-dataverse-type": "VirtualType",
-          "x-ms-schema-name": "amp_visiblemodulesName",
+          "x-ms-schema-name": "amp_venuetypeName",
           "x-ms-read-only": true
         },
         "createdby": {
@@ -566,7 +423,7 @@
             null,
             null
           ],
-          "x-ms-optionsetmetadataid": "5cc80b0f-eff2-f111-84eb-00224882d001",
+          "x-ms-optionsetmetadataid": "a4ab3dd5-dbf8-f111-a2ce-00224882d001",
           "x-ms-isGlobal": false,
           "x-ms-optionsetdisplayname": "Status",
           "x-ms-optionSetType": "State"
@@ -597,7 +454,7 @@
             null,
             null
           ],
-          "x-ms-optionsetmetadataid": "66c80b0f-eff2-f111-84eb-00224882d001",
+          "x-ms-optionsetmetadataid": "aeab3dd5-dbf8-f111-a2ce-00224882d001",
           "x-ms-isGlobal": false,
           "x-ms-optionsetdisplayname": "Status Reason",
           "x-ms-optionSetType": "Status"
@@ -634,9 +491,9 @@
         }
       },
       "required": [
-        "amp_entity",
         "amp_name",
-        "amp_positionid",
+        "amp_venueid",
+        "amp_venuetype",
         "createdbyyominame",
         "createdonbehalfbyyominame",
         "modifiedbyyominame",

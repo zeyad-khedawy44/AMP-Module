@@ -70,23 +70,6 @@
           "x-ms-schema-name": "amp_fee_Base",
           "x-ms-read-only": true
         },
-        "amp_instructorid": {
-          "type": "string",
-          "title": "Instructor",
-          "x-ms-dataverse-attribute": "amp_instructorid",
-          "x-ms-dataverse-type": "LookupType",
-          "x-ms-schema-name": "amp_instructorid",
-          "required": true
-        },
-        "amp_instructoridname": {
-          "type": "string",
-          "title": "amp_instructoridname",
-          "x-ms-dataverse-attribute": "amp_instructoridname",
-          "x-ms-dataverse-type": "StringType",
-          "x-ms-schema-name": "amp_instructoridName",
-          "x-ms-read-only": true,
-          "maxLength": 200
-        },
         "amp_name": {
           "type": "string",
           "title": "Name",
@@ -126,6 +109,23 @@
           "x-ms-dataverse-type": "VirtualType",
           "x-ms-schema-name": "amp_needstravelName",
           "x-ms-read-only": true
+        },
+        "amp_personid": {
+          "type": "string",
+          "title": "Person",
+          "x-ms-dataverse-attribute": "amp_personid",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "amp_personid",
+          "required": true
+        },
+        "amp_personidname": {
+          "type": "string",
+          "title": "amp_personidname",
+          "x-ms-dataverse-attribute": "amp_personidname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_personidName",
+          "x-ms-read-only": true,
+          "maxLength": 200
         },
         "amp_programid": {
           "type": "string",
@@ -569,7 +569,7 @@
         }
       },
       "required": [
-        "amp_instructorid",
+        "amp_personid",
         "amp_programid",
         "amp_programinstructorid",
         "createdbyyominame",

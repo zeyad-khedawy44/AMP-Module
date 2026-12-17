@@ -307,16 +307,7 @@
           "x-ms-dataverse-type": "StringType",
           "x-ms-schema-name": "amp_vendoridName",
           "x-ms-read-only": true,
-          "maxLength": 160
-        },
-        "amp_vendoridyominame": {
-          "type": "string",
-          "title": "amp_vendoridyominame",
-          "x-ms-dataverse-attribute": "amp_vendoridyominame",
-          "x-ms-dataverse-type": "StringType",
-          "x-ms-schema-name": "amp_vendoridYomiName",
-          "x-ms-read-only": true,
-          "maxLength": 160
+          "maxLength": 200
         },
         "amp_workshopid": {
           "type": "string",

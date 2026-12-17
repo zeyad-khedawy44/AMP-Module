@@ -1,69 +1,62 @@
 import {
-  Avatar, Badge, Button, CounterBadge, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MessageBar, MessageBarBody, Popover, PopoverSurface, PopoverTrigger,
-  Tab, TabList, Text, Tooltip, makeStyles, mergeClasses, tokens,
+  Button, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Popover, PopoverSurface, PopoverTrigger, Text, Tooltip, tokens,
 } from "@fluentui/react-components";
 import {
-  Add24Regular, AppsList24Regular, Board24Regular, BookOpen24Regular, Building24Regular, CalendarLtr24Regular, ChartMultiple24Regular,
-  DataPie24Regular, DocumentMultiple24Regular, History24Regular, LearningApp24Regular, Map24Regular, MoreHorizontal24Regular,
-  Navigation24Regular, PeopleTeam24Regular, Person24Regular, PersonCircle24Regular, Search24Regular, Settings24Regular,
-  TaskListLtr24Regular, Alert24Regular, Money24Regular, CalendarToday24Regular, PeopleAudience24Regular, QrCode24Regular, TicketDiagonal24Regular,
+  Add24Regular, Alert24Regular, AppsList24Regular, Board24Regular, Building24Regular, CalendarLtr24Regular, CalendarToday24Regular, ChartMultiple24Regular,
+  ChevronDown16Regular, DataPie24Regular, DocumentMultiple24Regular, History24Regular, LearningApp24Regular, Map24Regular, Money24Regular,
+  Navigation24Regular, PeopleAudience24Regular, PeopleTeam24Regular, PersonCircle24Regular, QrCode24Regular, Search24Regular, Settings24Regular,
+  TaskListLtr24Regular, TicketDiagonal24Regular,
 } from "@fluentui/react-icons";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState, type ReactElement } from "react";
+import { useEffect, useState, type ReactElement } from "react";
+import mark from "../assets/andalusia-mark.png?inline";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { list, update, useTable } from "../lib/dv";
-import { CPOS } from "../lib/conference/config";
 import { useEntity } from "../lib/entity";
 import { entityOf, type Entity } from "../lib/model";
-import { useSession, type Session } from "../lib/session";
+import { useSession } from "../lib/session";
 import { fmtDateTime } from "./ui";
 
 /** entity: shown only in that entity; undefined = shared module (filtered by the selected entity inside). */
-export interface NavItem { path: string; label: string; icon: ReactElement; visible: (s: Session) => boolean; entity?: Entity }
+export interface NavItem { path: string; label: string; icon: ReactElement; group: NavGroup; entity?: Entity }
 
-const has = (s: Session, ...m: string[]) => s.isManager || m.some((x) => s.modules.has(x));
-const confHas = (s: Session, positions: string[], ...m: string[]) => s.confHas(...positions) || m.some((x) => s.modules.has(x));
-const FIN = ["Finance — PMB", "Finance — Treasury", CPOS.PROD];
+const GROUPS = ["Workspace", "Operations", "Finance & reports", "Records", "Settings"] as const;
+type NavGroup = (typeof GROUPS)[number];
+
+// Every module is shown to every user: Dataverse security roles (assigned by DevOps) decide what data they can read or change.
+const HIDDEN_NAV = ["/profile", "/history", "/reports", "/conf/reports"];
 export const NAV: NavItem[] = [
-  { path: "/dashboard", label: "Manager Dashboard", icon: <Board24Regular />, visible: (s) => s.isManager, entity: "Academy" },
-  { path: "/tasks", label: "My Tasks", icon: <TaskListLtr24Regular />, visible: () => true },
-  { path: "/plan", label: "Plan", icon: <Map24Regular />, visible: (s) => s.isOperations || has(s, "Commercial", "Plan"), entity: "Academy" },
-  { path: "/visits", label: "Visits", icon: <Building24Regular />, visible: (s) => s.isOperations || has(s, "Commercial", "Visits"), entity: "Academy" },
-  { path: "/planner", label: "Planner", icon: <CalendarLtr24Regular />, visible: (s) => has(s, "Planner", "My Work") },
-  { path: "/programs", label: "Programs", icon: <AppsList24Regular />, visible: () => true, entity: "Academy" },
-  { path: "/instructors", label: "Instructors / Speakers", icon: <PeopleTeam24Regular />, visible: () => true },
-  { path: "/operations", label: "Operations", icon: <DataPie24Regular />, visible: (s) => s.isOperations || has(s, "Operations"), entity: "Academy" },
-  { path: "/finance", label: "Finance", icon: <Money24Regular />, visible: (s) => has(s, "Finance"), entity: "Academy" },
-  { path: "/schedule", label: "Schedule", icon: <CalendarToday24Regular />, visible: (s) => has(s, "Schedule", "Delivery") },
-  { path: "/documents", label: "Documents", icon: <DocumentMultiple24Regular />, visible: () => true },
-  { path: "/reports", label: "Reports", icon: <ChartMultiple24Regular />, visible: (s) => has(s, "Reports"), entity: "Academy" },
-  { path: "/history", label: "History", icon: <History24Regular />, visible: () => true },
-  { path: "/training", label: "Training", icon: <LearningApp24Regular />, visible: () => true },
-  { path: "/conferences", label: "Conferences", icon: <AppsList24Regular />, visible: () => true, entity: "Conference" },
-  { path: "/conf/board", label: "Board", icon: <PeopleAudience24Regular />, visible: (s) => confHas(s, [CPOS.PART], "Board"), entity: "Conference" },
-  { path: "/conf/registration", label: "Registration", icon: <TicketDiagonal24Regular />, visible: (s) => confHas(s, [CPOS.REG], "Registration & Attendance"), entity: "Conference" },
-  { path: "/conf/scanner", label: "Scanner", icon: <QrCode24Regular />, visible: (s) => confHas(s, [CPOS.REG, CPOS.SCAN], "Scanner"), entity: "Conference" },
-  { path: "/conf/budget", label: "Budget & costs", icon: <Money24Regular />, visible: (s) => confHas(s, FIN, "Budget & Costs"), entity: "Conference" },
-  { path: "/conf/reports", label: "Conference reports", icon: <ChartMultiple24Regular />, visible: (s) => confHas(s, [], "Reports"), entity: "Conference" },
-  { path: "/admin", label: "Administration", icon: <Settings24Regular />, visible: (s) => s.isManager || s.isConfManager },
-  { path: "/profile", label: "Profile", icon: <PersonCircle24Regular />, visible: () => true },
+  { path: "/dashboard", label: "Dashboard", icon: <Board24Regular />, group: "Workspace", entity: "Academy" },
+  { path: "/tasks", label: "My Tasks", icon: <TaskListLtr24Regular />, group: "Workspace" },
+  { path: "/plan", label: "Plan", icon: <Map24Regular />, group: "Operations", entity: "Academy" },
+  { path: "/planner", label: "Planner", icon: <CalendarLtr24Regular />, group: "Workspace" },
+  { path: "/programs", label: "Programs", icon: <AppsList24Regular />, group: "Workspace", entity: "Academy" },
+  { path: "/people", label: "People", icon: <PeopleTeam24Regular />, group: "Operations" },
+  { path: "/venues", label: "Venues", icon: <Building24Regular />, group: "Operations", entity: "Conference" },
+  { path: "/operations", label: "Operations", icon: <DataPie24Regular />, group: "Operations", entity: "Academy" },
+  { path: "/finance", label: "Finance", icon: <Money24Regular />, group: "Finance & reports", entity: "Academy" },
+  { path: "/schedule", label: "Schedule", icon: <CalendarToday24Regular />, group: "Operations" },
+  { path: "/documents", label: "Documents", icon: <DocumentMultiple24Regular />, group: "Records" },
+  { path: "/reports", label: "Reports", icon: <ChartMultiple24Regular />, group: "Finance & reports", entity: "Academy" },
+  { path: "/history", label: "History", icon: <History24Regular />, group: "Records" },
+  { path: "/training", label: "Training", icon: <LearningApp24Regular />, group: "Records" },
+  { path: "/conferences", label: "Conferences", icon: <AppsList24Regular />, group: "Workspace", entity: "Conference" },
+  { path: "/conf/board", label: "Board", icon: <PeopleAudience24Regular />, group: "Workspace", entity: "Conference" },
+  { path: "/conf/registration", label: "Registration", icon: <TicketDiagonal24Regular />, group: "Operations", entity: "Conference" },
+  { path: "/conf/scanner", label: "Scanner", icon: <QrCode24Regular />, group: "Operations", entity: "Conference" },
+  { path: "/conf/budget", label: "Budget & costs", icon: <Money24Regular />, group: "Finance & reports", entity: "Conference" },
+  { path: "/conf/reports", label: "Conference reports", icon: <ChartMultiple24Regular />, group: "Finance & reports", entity: "Conference" },
+  { path: "/admin", label: "Master data", icon: <Settings24Regular />, group: "Settings" },
+  { path: "/profile", label: "Profile", icon: <PersonCircle24Regular />, group: "Settings" },
 ];
 
-const useStyles = makeStyles({
-  shell: { display: "flex", height: "100vh", background: tokens.colorNeutralBackground2 },
-  side: { width: "236px", flexShrink: 0, background: tokens.colorBrandBackgroundStatic ?? tokens.colorBrandBackground, color: "white", display: "flex", flexDirection: "column", overflowY: "auto", "@media (max-width: 760px)": { display: "none" } },
-  sideHidden: { display: "none" },
-  brand: { padding: "18px 18px 14px", display: "flex", flexDirection: "column", gap: "2px", borderBottom: "1px solid rgba(255,255,255,0.15)" },
-  nav: { display: "flex", flexDirection: "column", padding: "8px", gap: "2px" },
-  link: { display: "flex", alignItems: "center", gap: "10px", padding: "9px 12px", borderRadius: "6px", color: "rgba(255,255,255,0.88)", textDecoration: "none", fontSize: "14px", ":hover": { background: "rgba(255,255,255,0.12)" } },
-  active: { background: "rgba(255,255,255,0.22)", color: "white", fontWeight: 600 },
-  main: { flex: 1, display: "flex", flexDirection: "column", minWidth: 0 },
-  top: { height: "56px", display: "flex", alignItems: "center", gap: "8px", padding: "0 16px", background: tokens.colorNeutralBackground1, borderBottom: `1px solid ${tokens.colorNeutralStroke2}`, flexShrink: 0 },
-  content: { flex: 1, overflowY: "auto", "@media (max-width: 760px)": { paddingBottom: "64px" } },
-  bottom: { display: "none", "@media (max-width: 760px)": { display: "flex", position: "fixed", bottom: 0, left: 0, right: 0, height: "60px", background: tokens.colorNeutralBackground1, borderTop: `1px solid ${tokens.colorNeutralStroke2}`, justifyContent: "space-around", alignItems: "center", zIndex: 10 } },
-  bottomLink: { display: "flex", flexDirection: "column", alignItems: "center", fontSize: "11px", color: tokens.colorNeutralForeground2, textDecoration: "none", gap: "2px", background: "none", border: "none" },
-  notif: { width: "360px", maxHeight: "440px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "6px" },
-});
+const notifStyle: React.CSSProperties = { width: 360, maxHeight: 440, overflowY: "auto", display: "flex", flexDirection: "column", gap: 6 };
+const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("") || "?";
+const DRAWER = "(max-width: 900px)";
+function usePref<T>(key: string, init: T): [T, (v: T) => void] {
+  const [v, set] = useState<T>(() => { try { const x = localStorage.getItem(key); return x ? (JSON.parse(x) as T) : init; } catch { return init; } });
+  return [v, (n: T) => { set(n); try { localStorage.setItem(key, JSON.stringify(n)); } catch { /* storage blocked */ } }];
+}
 
 function Notifications() {
   const s = useSession();
@@ -78,10 +71,10 @@ function Notifications() {
   return (
     <Popover positioning="below-end">
       <PopoverTrigger>
-        <Button appearance="subtle" icon={<span style={{ position: "relative" }}><Alert24Regular />{unread.length > 0 && <CounterBadge count={unread.length} size="small" style={{ position: "absolute", top: -6, right: -8 }} />}</span>} aria-label="Notifications" />
+        <button type="button" className="menu-btn" aria-label="Notifications"><Alert24Regular />{unread.length > 0 && <span className="count">{unread.length > 99 ? "99+" : unread.length}</span>}</button>
       </PopoverTrigger>
       <PopoverSurface>
-        <div className={useStyles().notif}>
+        <div style={notifStyle}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <Text weight="semibold">Notifications</Text>
             {unread.length > 0 && <Button size="small" appearance="transparent" onClick={markAll}>Mark all read</Button>}
@@ -108,98 +101,114 @@ function Notifications() {
 }
 
 export function Layout() {
-  const st = useStyles();
   const s = useSession();
   const nav = useNavigate();
   const loc = useLocation();
-  const [hidden, setHidden] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);
+  const [collapsed, setCollapsed] = usePref("amp.sidebarCollapsed", false);
+  const [closed, setClosed] = usePref<string[]>("amp.closedNavGroups", []);
   const [search, setSearch] = useState("");
   const { entity, entities, setEntity } = useEntity();
-  const scannerOnly = entity === "Conference" && s.positionNames.length > 0 && s.positionNames.every((n) => n === CPOS.SCAN);
-  const items = NAV.filter((n) => (!n.entity || n.entity === entity) && n.visible(s))
-    .filter((n) => n.path !== "/admin" || (entity === "Conference" ? s.isConfManager : s.isManager))
-    .filter((n) => !scannerOnly || ["/conf/scanner", "/profile"].includes(n.path));
-  const bottom = (entity === "Conference" ? ["/conferences", "/tasks", "/conf/scanner", "/profile"] : ["/dashboard", "/tasks", "/programs", "/profile"]).map((p) => items.find((i) => i.path === p)).filter(Boolean) as NavItem[];
+  // Hidden from the menu for now (2026-12-16): Profile, History and Reports; their pages still open by link.
+  const items = NAV.filter((n) => (!n.entity || n.entity === entity) && !HIDDEN_NAV.includes(n.path));
+  // Pages that belong to one entity switch the shell to it (e.g. opening a conference link while Academy is selected).
+  useEffect(() => {
+    const owner = NAV.find((n) => n.entity && (loc.pathname === n.path || loc.pathname.startsWith(`${n.path}/`)))?.entity
+      ?? (loc.pathname.startsWith("/conf/") ? "Conference" : undefined);
+    if (owner && owner !== entity) setEntity(owner);
+  }, [loc.pathname]);
+  const isActive = (p: string) => loc.pathname === p || loc.pathname.startsWith(`${p}/`);
+  const toggleNav = () => (window.matchMedia(DRAWER).matches ? setNavOpen((o) => !o) : setCollapsed(!collapsed));
+  const toggleGroup = (g: string) => setClosed(closed.includes(g) ? closed.filter((x) => x !== g) : [...closed, g]);
 
   return (
-    <div className={st.shell}>
-      <aside className={mergeClasses(st.side, hidden && st.sideHidden)}>
-        <div className={st.brand}>
-          <Text weight="bold" size={500} style={{ color: "white" }}>{entity === "Conference" ? "Andalusia Conferences" : "Andalusia Academy"}</Text>
-          <Text size={200} style={{ color: "rgba(255,255,255,0.75)" }}>Work Management System</Text>
+    <div className={`app-shell${navOpen ? " nav-open" : ""}${collapsed ? " is-collapsed" : ""}`}>
+      <aside className="side-nav" aria-label="Main navigation">
+        <div className="brand">
+          <img src={mark} alt="" className="brand-mark" />
+          <div className="brand-text">
+            <div className="brand-title">{entity === "Conference" ? "Andalusia Conferences" : "Andalusia Academy"}</div>
+            <div className="brand-sub">Work Management System</div>
+          </div>
         </div>
-        <nav className={st.nav}>
-          {items.map((i) => (
-            <NavLink key={i.path} to={i.path} className={({ isActive }) => mergeClasses(st.link, isActive && st.active)}>
-              {i.icon}{i.label}
-            </NavLink>
-          ))}
+        <nav>
+          {GROUPS.map((g) => {
+            const all = items.filter((i) => i.group === g);
+            if (!all.length) return null;
+            const isClosed = closed.includes(g);
+            // A closed group still shows the screen you are on.
+            const shown = collapsed ? all : isClosed ? all.filter((i) => isActive(i.path)) : all;
+            return (
+              <div key={g} className={`nav-group${isClosed ? " is-closed" : ""}`}>
+                <button type="button" className="nav-group-toggle" aria-expanded={!isClosed} onClick={() => toggleGroup(g)}>
+                  <span className="nav-group-label">{g}</span>
+                  <span className="nav-group-chevron"><ChevronDown16Regular /></span>
+                </button>
+                <div className="nav-group-items">
+                  {shown.map((i) => (
+                    <NavLink key={i.path} to={i.path} title={collapsed ? i.label : undefined} aria-label={collapsed ? i.label : undefined}
+                      onClick={() => setNavOpen(false)} className={({ isActive: on }) => `nav-item${on ? " active" : ""}`}>
+                      {i.icon}<span className="nav-label">{i.label}</span>
+                    </NavLink>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
         </nav>
       </aside>
-      <div className={st.main}>
-        <header className={st.top}>
-          <Tooltip content={hidden ? "Show menu" : "Hide menu"} relationship="label">
-            <Button appearance="subtle" icon={<Navigation24Regular />} onClick={() => setHidden((h) => !h)} />
-          </Tooltip>
-          <Input contentBefore={<Search24Regular />} placeholder="Search programs, tasks, instructors…" value={search} style={{ maxWidth: 380, flex: 1 }}
-            onChange={(_, d) => setSearch(d.value)} onKeyDown={(e) => { if (e.key === "Enter" && search.trim()) nav(`/search?q=${encodeURIComponent(search.trim())}`); }} />
-          <div style={{ flex: 1 }} />
+      <div className="nav-scrim" onClick={() => setNavOpen(false)} aria-hidden="true" />
+
+      <div className="main">
+        <header className="top-bar">
+          <button type="button" className="menu-btn" onClick={toggleNav} aria-label={collapsed ? "Expand the menu" : "Collapse the menu"}>
+            <Navigation24Regular />
+          </button>
+          <span className="app-title">Andalusia <span className="app-title-dash">–</span> {entity === "Conference" ? "Conferences" : "Academy"}</span>
+          <div className="global-search">
+            <Search24Regular />
+            <input placeholder="Search programs, tasks, people…" value={search} aria-label="Search"
+              onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && search.trim()) nav(`/search?q=${encodeURIComponent(search.trim())}`); }} />
+          </div>
+          <span className="spacer" />
           {entities.length > 1 && (
-            <TabList size="small" selectedValue={entity} onTabSelect={(_, d) => { setEntity(d.value as Entity); nav("/"); }}>
-              {entities.map((e) => <Tab key={e} value={e}>{e}</Tab>)}
-            </TabList>
+            <div className="entity-switch" role="group" aria-label="Entity">
+              {entities.map((e) => (
+                <button key={e} type="button" aria-pressed={entity === e} onClick={() => { setEntity(e); nav("/"); }}>{e}</button>
+              ))}
+            </div>
           )}
           <Tooltip content="Today's tasks" relationship="label">
-            <Button appearance="subtle" icon={<CalendarToday24Regular />} onClick={() => nav("/tasks?due=today")} />
+            <button type="button" className="menu-btn" onClick={() => nav("/tasks?due=today")}><CalendarToday24Regular /></button>
           </Tooltip>
           <Menu>
-            <MenuTrigger><Button appearance="primary" icon={<Add24Regular />} aria-label="Quick add" /></MenuTrigger>
+            <MenuTrigger disableButtonEnhancement>
+              <button type="button" className="menu-btn is-mint" aria-label="Quick add"><Add24Regular /></button>
+            </MenuTrigger>
             <MenuPopover>
               <MenuList>
                 <MenuItem onClick={() => nav("/tasks?new=1")}>New task</MenuItem>
-                {entity === "Academy" && s.canCreateProgram && <MenuItem onClick={() => nav("/programs?new=1")}>New program</MenuItem>}
-                {entity === "Academy" && <MenuItem onClick={() => nav("/visits?new=1")}>New visit</MenuItem>}
-                {entity === "Conference" && s.confHas(CPOS.PART) && <MenuItem onClick={() => nav("/conf/board?new=1")}>New partner</MenuItem>}
-                {entity === "Conference" && s.confHas(CPOS.REG) && <MenuItem onClick={() => nav("/conf/registration")}>New registration</MenuItem>}
+                {entity === "Academy" && <MenuItem onClick={() => nav("/programs?new=1")}>New program</MenuItem>}
+                {entity === "Conference" && <MenuItem onClick={() => nav("/conf/board?new=1")}>New partner</MenuItem>}
+                {entity === "Conference" && <MenuItem onClick={() => nav("/conf/registration")}>New registration</MenuItem>}
                 <MenuItem onClick={() => nav("/documents?new=1")}>New document record</MenuItem>
               </MenuList>
             </MenuPopover>
           </Menu>
           <Notifications />
-          <Tooltip content={`${s.fullName} — ${s.primaryPositionName ?? ""}`} relationship="label">
-            <Avatar name={s.fullName} color="brand" size={32} style={{ cursor: "pointer" }} onClick={() => nav("/profile")} />
-          </Tooltip>
-          {s.primaryPositionName && <Badge appearance="outline" style={{ maxWidth: 240, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.primaryPositionName}</Badge>}
+          <button type="button" className="user-chip" onClick={() => nav("/profile")} title={s.fullName}>
+            <span className="user-avatar" aria-hidden="true">{initials(s.fullName)}</span>
+            <span className="user-text">
+              <span className="user-name">{s.fullName}</span>
+              <span className="user-role">{s.profile?.amp_jobtitle || "Profile"}</span>
+            </span>
+          </button>
         </header>
-        <main className={st.content}>
-          {s.positions.length === 0 && (
-            <MessageBar intent="info" style={{ marginBottom: 12 }}>
-              <MessageBarBody>
-                Welcome, {s.fullName}. You have no Position yet, so you can see the general areas only. The Academy Manager (or Conference Manager) will assign
-                your Position in Administration → Employee Registry; it applies the next time you open the app.
-              </MessageBarBody>
-            </MessageBar>
-          )}
+        <main className="content-scroll" id="main-content">
           <Outlet />
         </main>
       </div>
-      <nav className={st.bottom}>
-        {bottom.map((i) => (
-          <NavLink key={i.path} to={i.path} className={st.bottomLink} style={{ color: loc.pathname.startsWith(i.path) ? tokens.colorBrandForeground1 : undefined }}>
-            {i.icon}<span>{i.label.replace("Manager ", "")}</span>
-          </NavLink>
-        ))}
-        <Menu>
-          <MenuTrigger><button className={st.bottomLink}><MoreHorizontal24Regular /><span>More</span></button></MenuTrigger>
-          <MenuPopover>
-            <MenuList>
-              {items.filter((i) => !bottom.includes(i)).map((i) => <MenuItem key={i.path} icon={i.icon} onClick={() => nav(i.path)}>{i.label}</MenuItem>)}
-            </MenuList>
-          </MenuPopover>
-        </Menu>
-      </nav>
     </div>
   );
 }
 
-export { BookOpen24Regular, Person24Regular };

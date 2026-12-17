@@ -1,4 +1,4 @@
-import { Button, Card, Dropdown, Option, ProgressBar, Text, tokens } from "@fluentui/react-components";
+import { Button, Card, Dropdown, Option, ProgressBar, Text } from "@fluentui/react-components";
 import { CalendarAdd24Regular } from "@fluentui/react-icons";
 import { useMemo, useState } from "react";
 import { EntityDialog } from "../components/EntityForm";
@@ -56,7 +56,6 @@ export function PlanPage() {
                     <StatusBadge value={choiceLabel("activitystatus", a.amp_activitystatus) || "Not Started"} />
                   </div>
                   <Text size={200}>{lname(a, "programid")}</Text>
-                  <Text size={200} style={{ color: tokens.colorNeutralForeground3 }}>Owner: {lname(a, "ownerpositionid") || "—"}</Text>
                   <ProgressBar value={(a.amp_progress ?? 0) / 100} thickness="large" />
                   <div className={s.header} style={{ alignItems: "center" }}>
                     <Text size={200}>{a.amp_progress ?? 0}% · {countFor(a)} interaction(s)</Text>
@@ -72,7 +71,8 @@ export function PlanPage() {
         open={!!planFor}
         title={`Plan a visit — ${planFor ? choiceLabel("operationallane", planFor.amp_lane) : ""}`}
         table="visit"
-        hide={["activityid", "programid"]}
+        only={["name", "personid", "visitdate", "visittype", "visitstatus", "location", "outcome", "followupdate", "nextsteps", "notes"]}
+        labels={{ personid: "Target" }}
         fixed={planFor ? {
           ...bind("activityid", "operationalactivity", planFor.amp_operationalactivityid),
           ...(lid(planFor, "programid") ? bind("programid", "program", lid(planFor, "programid")) : {}),

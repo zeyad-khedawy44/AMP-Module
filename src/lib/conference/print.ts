@@ -74,6 +74,6 @@ export function closingReportHtml(cb: ConfBundle) {
      ${t.workshops.length ? `<h3>Workshops</h3><table><tr><th>Workshop</th><th>Registered</th><th>Revenue</th><th>Cost</th><th>Net</th></tr>
        ${t.workshops.map((w) => `<tr><td>${esc(w.w.amp_name)}</td><td>${w.registered}</td><td>${m(w.revenue)}</td><td>${m(w.actual)}</td><td>${m(w.net)}</td></tr>`).join("")}</table>` : ""}
      <h3>Sponsors</h3><table><tr><th>Sponsor</th><th>Amount</th><th>Received</th></tr>
-       ${confirmed.map((x) => `<tr><td>${esc(lname(x, "accountid"))}</td><td>${m(Number(x.amp_amount ?? 0))}</td><td>${m(Number(x.amp_amountreceived ?? 0))}</td></tr>`).join("") || "<tr><td colspan=3>None</td></tr>"}</table>
+       ${confirmed.map((x) => `<tr><td>${esc(lname(x, "sponsorid"))}</td><td>${m(Number(x.amp_amount ?? 0))}</td><td>${m(Number(x.amp_amountreceived ?? 0))}</td></tr>`).join("") || "<tr><td colspan=3>None</td></tr>"}</table>
      <p style="color:#777;font-size:9pt">Generated ${esc(new Date().toLocaleString())}</p></div>`);
 }

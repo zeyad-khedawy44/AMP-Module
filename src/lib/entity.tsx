@@ -5,7 +5,8 @@ import { useSession } from "./session";
 
 const KEY = "amp.entity";
 interface EntityCtx { entity: Entity; entities: Entity[]; setEntity: (e: Entity) => void }
-const Ctx = createContext<EntityCtx | null>(null);
+export const EntityContext = createContext<EntityCtx | null>(null);
+const Ctx = EntityContext;
 
 export function EntityProvider({ children }: { children: ReactNode }) {
   const s = useSession();
@@ -26,9 +27,3 @@ export const withEntity = (e: Entity, filter?: string) => (filter ? `${filter} a
 /** Client-side entity filter for rows (tasks, assignments). */
 export const ofEntity = <T extends Rec>(rows: T[] | undefined, e: Entity) => (rows ?? []).filter((r) => inEntity(r, e));
 
-/** "Manager" for the selected entity: Academy Manager in Academy, Conference Manager in Conference. */
-export function useIsManager() {
-  const s = useSession();
-  const { entity } = useEntity();
-  return entity === "Conference" ? s.isConfManager : s.isManager;
-}

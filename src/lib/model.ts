@@ -5,8 +5,8 @@ export const P = "amp";
 export const OPT_BASE = 749320000;
 
 export type TableName =
-  | "program" | "programstage" | "stagedefinition" | "position" | "employeeposition" | "employeeprofile"
-  | "curriculum" | "instructor" | "instructorsetup" | "programinstructor" | "launchplan" | "commercial"
+  | "program" | "programstage" | "stagedefinition" | "employeeprofile"
+  | "curriculum" | "person" | "venue" | "instructorsetup" | "programinstructor" | "launchplan" | "commercial"
   | "operationalactivity" | "visit" | "readiness" | "delivery" | "deliverysession" | "incident" | "assessment"
   | "finance" | "graduateoutcome" | "improvementreview" | "improvementaction" | "closure" | "task"
   | "assignment" | "document" | "notification" | "masterdata"
@@ -24,6 +24,7 @@ const ENTITY_SET_OVERRIDES: Record<string, string> = {
   amp_readiness: "amp_readinesses",
   amp_masterdata: "amp_masterdatas",
   amp_operationalactivity: "amp_operationalactivities",
+  amp_eventday: "amp_eventdaies", // Dataverse's own plural for "eventday"
   transactioncurrency: "transactioncurrencies",
   systemuser: "systemusers",
   account: "accounts",
@@ -83,8 +84,6 @@ export const MASTER_CATEGORY: Record<string, string | string[]> = {
   programtypeid: "Program Types",
   specialtyid: "Specialties",
   regionid: "Regions",
-  venueid: "Venues",
-  sponsorid: "Sponsors",
   paymentmethodid: "Payment Methods",
   b2cpaymentmethodid: "Payment Methods",
   attendeesubtypeid: "Attendee Subtypes",
@@ -112,6 +111,17 @@ export type Entity = "Academy" | "Conference";
 export const entityOf = (r: Rec | undefined): Entity | "Shared" => {
   const l = choiceLabel("entity", r?.amp_entity);
   return l === "Conference" ? "Conference" : l === "Shared" ? "Shared" : "Academy";
+};
+// ---- People and venues (decision 2026-12-16) ---------------------------------
+/** Person types of a person record ("Instructor", "Speaker"…). */
+export const personTypes = (r: Rec | undefined): string[] =>
+  String(r?.amp_persontypes ?? "").split(",").filter(Boolean).map((v) => choiceLabel("persontype", Number(v)) ?? "").filter(Boolean);
+/** True when the person has one of the types in `types` ("Speaker|Instructor"). */
+export const isPersonType = (r: Rec | undefined, types: string) => { const mine = personTypes(r); return types.split("|").some((t) => mine.includes(t)); };
+/** Venue matches a venue-type filter; "Hotel and venue" counts as both. */
+export const isVenueType = (r: Rec | undefined, type: string) => {
+  const l = choiceLabel("venuetype", r?.amp_venuetype) ?? "";
+  return l === type || l === "Hotel and venue";
 };
 export const inEntity = (r: Rec | undefined, e: Entity) => { const x = entityOf(r); return x === e || x === "Shared"; };
 /** OData filter for rows of one entity (null counts as Academy). */

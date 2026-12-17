@@ -1,0 +1,237 @@
+/* Design tokens: the Synapse / HMIS code-app design system, taken from the AAMS app (aams-teams branch).
+   Teal = system and navigation, gold = KPIs and reporting. Every colour, size and radius in index.css comes from here. */
+:root {
+  /* ── §3.2 Primary (teal) ──────────────────────────────────────────────────── */
+  --ds-color-primary-50: #f0faf7;
+  --ds-color-primary-100: #d9f3ea;
+  --ds-color-primary-200: #b7e7d7;
+  --ds-color-primary-300: #82d2ba;
+  --ds-color-primary-400: #4bb69a;
+  --ds-color-primary-500: #278f76;
+  --ds-color-primary-600: #126e5c;
+  --ds-color-primary-700: #0d594b;
+  --ds-color-primary-800: #0a463c;
+  --ds-color-primary-900: #073a33;
+  --ds-color-primary-950: #03251f;
+
+  --ds-color-primary: #126e5c;
+  --ds-color-primary-deep: #023635;
+  --ds-color-primary-soft: #d9f8ec;
+  --ds-color-primary-mint: #40ffb8;
+  --ds-color-primary-line: rgba(18, 110, 92, 0.14);
+
+  /* ── §3.3 Neutral ─────────────────────────────────────────────────────────── */
+  --ds-color-neutral-50: #f8fafc;
+  --ds-color-neutral-100: #f1f5f9;
+  --ds-color-neutral-200: #e2e8f0;
+  --ds-color-neutral-300: #cbd5e1;
+  --ds-color-neutral-400: #94a3b8;
+  --ds-color-neutral-500: #64748b;
+  --ds-color-neutral-600: #475569;
+  --ds-color-neutral-700: #334155;
+  --ds-color-neutral-800: #1e293b;
+  --ds-color-neutral-900: #0f172a;
+
+  /* ── §3.4 Analytics (gold) — reporting/KPI lane ───────────────────────────── */
+  --ds-color-analytics-50: #fffbeb;
+  --ds-color-analytics-100: #fef3c7;
+  --ds-color-analytics-200: #fde68a;
+  --ds-color-analytics-300: #fcd34d;
+  --ds-color-analytics-400: #e7b94a;
+  --ds-color-analytics-500: #c99b3b;
+  --ds-color-analytics-600: #a07118;
+  --ds-color-analytics-700: #815b12;
+  --ds-color-analytics-800: #65450f;
+  --ds-color-analytics-900: #51380f;
+
+  --ds-color-analytics: #c99b3b;
+  --ds-color-analytics-deep: #a07118;
+  --ds-color-analytics-soft: #fbefd6;
+  --ds-color-analytics-line: rgba(160, 113, 24, 0.2);
+
+  /* ── §3.5 AI (purple) — defined per the system; unused in this app by design ─ */
+  --ds-color-ai: #8d73de;
+  --ds-color-ai-deep: #6046aa;
+  --ds-color-ai-soft: #eee9fb;
+  --ds-color-ai-line: rgba(112, 82, 187, 0.2);
+
+  /* ── §3.6 Generic semantic status ─────────────────────────────────────────── */
+  --ds-color-success: #10b981;
+  --ds-color-success-soft: #ecfdf5;
+  --ds-color-warning: #f59e0b;
+  --ds-color-warning-soft: #fffbeb;
+  --ds-color-danger: #ef4444;
+  --ds-color-danger-soft: #fef2f2;
+  --ds-color-info: #3b82f6;
+  --ds-color-info-soft: #eff6ff;
+
+  /* ── §3.6 Workflow status tones (tags, badges, flags) ─────────────────────── */
+  --ds-status-routine-text: #526762;
+  --ds-status-routine-bg: rgba(211, 222, 218, 0.72);
+  --ds-status-high-text: #8f5c0d;
+  --ds-status-high-bg: rgba(255, 225, 160, 0.55);
+  --ds-status-urgent-text: #a23e3e;
+  --ds-status-urgent-bg: rgba(255, 196, 196, 0.55);
+  --ds-status-pending-text: #785e14;
+  --ds-status-pending-bg: rgba(255, 226, 145, 0.46);
+  --ds-status-awaiting-text: #6b4e82;
+  --ds-status-awaiting-bg: rgba(226, 214, 240, 0.6);
+  --ds-status-success-text: #176148;
+  --ds-status-success-bg: rgba(64, 255, 184, 0.2);
+  --ds-status-confirmed-text: #185c67;
+  --ds-status-confirmed-bg: rgba(185, 230, 235, 0.55);
+  --ds-status-draft-text: #67736f;
+  --ds-status-draft-bg: rgba(211, 218, 216, 0.75);
+  --ds-status-error-text: #dc2626;
+  --ds-status-error-bg: #fef2f2;
+  --ds-status-info-text: #185c67;
+  --ds-status-info-bg: rgba(185, 230, 235, 0.4);
+
+  /* ── §3.7 Surfaces & text ─────────────────────────────────────────────────── */
+  --ds-color-surface-raised: #ffffff;
+  --ds-color-surface-muted: #f5f7f6;
+  --ds-color-surface-recessed: #f1f5f9;
+  --ds-color-surface-hover: #f1f5f9;
+  --ds-color-surface-selected: #eff8f4;
+  --ds-color-surface-overlay: rgba(3, 17, 15, 0.58);
+  /* A sticky bar that lets the shell atmosphere (3.8) show through instead of cutting it off. */
+  --ds-color-surface-translucent: rgba(255, 255, 255, 0.82);
+  --ds-color-text-primary: #0f172a;
+  --ds-color-text-secondary: #526762;
+  --ds-color-text-inverse: #ffffff;
+  /*
+    Text on a surface that is brand-dark in BOTH themes - the teal page banner, the primary button,
+    the active filter tab, the side navigation.
+
+    Distinct from --ds-color-text-inverse on purpose. "Inverse" means the opposite of the CURRENT
+    theme's text, so in dark mode it correctly becomes a DARK teal (#062f2a) for use on a light
+    plate. These surfaces do not flip with the theme, so their text must not flip either - using the
+    inverse token on them turned every page title, primary button and active tab into dark-on-dark
+    in dark mode (measured at 1.16:1 against a required 3:1).
+  */
+  --ds-color-text-on-brand: #ffffff;
+  --ds-color-border: rgba(26, 74, 66, 0.1);
+  --ds-color-border-strong: rgba(26, 74, 66, 0.14);
+
+  /* ── §4 Typography ────────────────────────────────────────────────────────── */
+  --ds-font-family: 'Urbanist', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+  --ds-font-weight-regular: 400;
+  --ds-font-weight-medium: 500;
+  --ds-font-weight-semibold: 600;
+  --ds-font-weight-bold: 700;
+  --ds-line-height-tight: 1.2;
+  --ds-line-height-body: 1.5;
+
+  --ds-font-size-display: clamp(26px, 2.4vw, 38px);
+  --ds-font-size-page-title: clamp(19px, 1.65vw, 24px);
+  --ds-font-size-intro-title: clamp(18px, 1.45vw, 20px);
+  --ds-font-size-section-title: 18px;
+  --ds-font-size-card-title: 16px;
+  --ds-font-size-item-title: 14px;
+  --ds-font-size-body: 14px;
+  --ds-font-size-label: 14px;
+  --ds-font-size-table: 14px;
+  --ds-font-size-caption: 13px;
+  --ds-font-size-metric-label: 12px;
+  --ds-font-size-eyebrow: 12px;
+
+  /* ── §5 Spacing (8-point grid; 4px only for icon/label micro-adjustments) ─── */
+  --ds-space-2xs: 4px;
+  --ds-space-xs: 4px;
+  --ds-space-sm: 8px;
+  --ds-space-md: 16px;
+  --ds-space-lg: 16px;
+  --ds-space-xl: 24px;
+  --ds-space-2xl: 32px;
+  --ds-space-3xl: 48px;
+
+  /* ── §5 Radius ────────────────────────────────────────────────────────────── */
+  --ds-radius-tag: 4px;
+  --ds-radius-control: 8px;
+  --ds-radius-sm: 8px;
+  --ds-radius-md: 12px;
+  --ds-radius-squircle-sm: 12px;
+  --ds-radius-lg: 16px;
+  --ds-radius-squircle-lg: 16px;
+  --ds-radius-pill: 999px;
+  --ds-radius-circle: 50%;
+
+  /* ── §5 Shadow ────────────────────────────────────────────────────────────── */
+  --ds-shadow-sm: 0 13px 28px rgba(82, 82, 100, 0.11), inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  --ds-shadow-lg: 0 30px 70px rgba(76, 73, 105, 0.19), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --ds-shadow-button: 0 10px 22px rgba(2, 54, 53, 0.17), inset 0 1px 0 rgba(255, 255, 255, 0.13);
+  --ds-shadow-button-hover: 0 13px 28px rgba(2, 54, 53, 0.23);
+  --ds-shadow-dialog: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+
+  /* ── §5 Motion ────────────────────────────────────────────────────────────── */
+  --ds-ease-settle: cubic-bezier(0.16, 1, 0.3, 1);
+  --ds-ease-enter: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ds-ease-exit: cubic-bezier(0.4, 0, 0.7, 0.2);
+  --ds-duration-fast: 180ms;
+  --ds-duration-base: 300ms;
+  --ds-duration-slow: 460ms;
+  --ds-duration-overlay: 560ms;
+
+  /*
+    §5 Breakpoints are reference values only — a CSS media query cannot read a custom property, so the
+    numbers are hardcoded at each query. Listed here so the intended values stay discoverable:
+    mobile 620px, tablet 900px, laptop 1180px, desktop 1400px.
+    The shell's own sidebar breakpoint (1024/1025px) predates this system and is load-bearing for the
+    off-canvas drawer behaviour, so it is left as it is.
+  */
+
+  /* ── §6 Fixed component dimensions (do not deviate) ───────────────────────── */
+  --ds-control-height: 44px;
+  --ds-inline-control-height: 32px;
+  --ds-button-height-sm: 32px;
+  --ds-button-height-md: 40px;
+  --ds-button-height-lg: 48px;
+  --ds-table-header-height: 40px;
+  --ds-table-row-height: 40px;
+  --ds-table-cell-padding: 8px 16px;
+  --ds-modal-width-sm: 370px;
+  --ds-modal-width-md: 560px;
+  --ds-modal-width-lg: 980px;
+
+  /* §11 Focus ring — every interactive element carries this, never a bare outline. */
+  --ds-focus-ring: 0 0 0 3px rgba(18, 110, 92, 0.18);
+  --ds-focus-ring-strong: 0 0 0 3px rgba(18, 110, 92, 0.32);
+
+  /*
+    §3.8 Backgrounds are structural atmosphere owned by the SHELL, never recreated per screen.
+    Held as tokens so AppShell/Sidebar stay the only consumers.
+  */
+  --ds-app-background:
+    radial-gradient(90% 60% at 8% -10%, rgba(64, 255, 184, 0.1) 0%, rgba(64, 255, 184, 0) 60%),
+    radial-gradient(70% 55% at 100% 0%, rgba(201, 155, 59, 0.09) 0%, rgba(201, 155, 59, 0) 55%),
+    radial-gradient(80% 70% at 50% 120%, rgba(141, 115, 222, 0.07) 0%, rgba(141, 115, 222, 0) 60%),
+    #f5f7f6;
+  --ds-nav-background:
+    radial-gradient(80% 45% at 15% 0%, rgba(64, 255, 184, 0.16) 0%, rgba(64, 255, 184, 0) 62%),
+    linear-gradient(180deg, #064642 0%, #023635 100%);
+
+  --frame-line: rgba(64, 255, 184, 0.18);
+}
+
+.ds-on-inverse {
+  --ds-status-routine-text: #d4e3df;
+  --ds-status-routine-bg: rgba(255, 255, 255, 0.14);
+  --ds-status-high-text: #ffd89a;
+  --ds-status-high-bg: rgba(255, 199, 107, 0.2);
+  --ds-status-urgent-text: #ffb4b4;
+  --ds-status-urgent-bg: rgba(255, 138, 138, 0.2);
+  --ds-status-pending-text: #ffe2a0;
+  --ds-status-pending-bg: rgba(255, 213, 120, 0.2);
+  --ds-status-awaiting-text: #ddd0f0;
+  --ds-status-awaiting-bg: rgba(206, 188, 240, 0.2);
+  --ds-status-success-text: #8dffd2;
+  --ds-status-success-bg: rgba(64, 255, 184, 0.18);
+  --ds-status-confirmed-text: #bfeaf0;
+  --ds-status-confirmed-bg: rgba(170, 226, 234, 0.18);
+  --ds-status-draft-text: #d2dad8;
+  --ds-status-draft-bg: rgba(255, 255, 255, 0.12);
+  --ds-status-error-text: #ffb4b4;
+  --ds-status-error-bg: rgba(255, 138, 138, 0.2);
+  --ds-status-info-text: #bfeaf0;
+  --ds-status-info-bg: rgba(170, 226, 234, 0.16);
+}

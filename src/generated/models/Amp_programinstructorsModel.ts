@@ -40,9 +40,9 @@ export interface Amp_programinstructorsBase {
   amp_confirmationstatus?: Amp_programinstructorsamp_confirmationstatus;
   amp_evaluation?: string;
   amp_fee?: number;
-  "amp_instructorid@odata.bind": string;
   amp_name?: string;
   amp_needstravel?: boolean;
+  "amp_personid@odata.bind": string;
   "amp_programid@odata.bind": string;
   amp_programinstructorid: string;
   amp_role?: Amp_programinstructorsamp_role;
@@ -62,8 +62,8 @@ export interface Amp_programinstructorsBase {
 export interface Amp_programinstructors extends Amp_programinstructorsBase {
   amp_confirmationstatusname?: string;
   amp_fee_base?: number;
-  amp_instructoridname?: string;
   amp_needstravelname?: string;
+  amp_personidname?: string;
   amp_programidname?: string;
   amp_rolename?: string;
   amp_selectionstatusname?: string;
@@ -86,8 +86,8 @@ export interface Amp_programinstructors extends Amp_programinstructorsBase {
   statuscodename?: string;
   transactioncurrencyidname?: string;
   versionnumber?: number;
-  amp_instructorid?: object;
-  _amp_instructorid_value?: string;
+  amp_personid?: object;
+  _amp_personid_value?: string;
   amp_programid?: object;
   _amp_programid_value?: string;
   amp_workshopid?: object;

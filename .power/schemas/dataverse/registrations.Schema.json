@@ -94,31 +94,6 @@
           "x-ms-dataverse-type": "DateTimeType",
           "x-ms-schema-name": "amp_confirmationsenton"
         },
-        "amp_contactid": {
-          "type": "string",
-          "title": "Person",
-          "x-ms-dataverse-attribute": "amp_contactid",
-          "x-ms-dataverse-type": "LookupType",
-          "x-ms-schema-name": "amp_contactid"
-        },
-        "amp_contactidname": {
-          "type": "string",
-          "title": "amp_contactidname",
-          "x-ms-dataverse-attribute": "amp_contactidname",
-          "x-ms-dataverse-type": "StringType",
-          "x-ms-schema-name": "amp_contactidName",
-          "x-ms-read-only": true,
-          "maxLength": 160
-        },
-        "amp_contactidyominame": {
-          "type": "string",
-          "title": "amp_contactidyominame",
-          "x-ms-dataverse-attribute": "amp_contactidyominame",
-          "x-ms-dataverse-type": "StringType",
-          "x-ms-schema-name": "amp_contactidYomiName",
-          "x-ms-read-only": true,
-          "maxLength": 450
-        },
         "amp_crmreference": {
           "type": "string",
           "title": "CRM Reference",

@@ -70,7 +70,6 @@ export interface Amp_budgetlines extends Amp_budgetlinesBase {
   amp_programidname?: string;
   amp_unitprice_base?: number;
   amp_vendoridname?: string;
-  amp_vendoridyominame?: string;
   amp_workshopidname?: string;
   createdbyname?: string;
   createdbyyominame: string;

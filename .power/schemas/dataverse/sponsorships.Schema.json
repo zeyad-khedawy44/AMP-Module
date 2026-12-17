@@ -10,32 +10,6 @@
       "x-ms-dataverse-primary-id": "amp_sponsorshipid",
       "x-ms-dataverse-primary-name": "amp_name",
       "properties": {
-        "amp_accountid": {
-          "type": "string",
-          "title": "Sponsor",
-          "x-ms-dataverse-attribute": "amp_accountid",
-          "x-ms-dataverse-type": "LookupType",
-          "x-ms-schema-name": "amp_accountid",
-          "required": true
-        },
-        "amp_accountidname": {
-          "type": "string",
-          "title": "amp_accountidname",
-          "x-ms-dataverse-attribute": "amp_accountidname",
-          "x-ms-dataverse-type": "StringType",
-          "x-ms-schema-name": "amp_accountidName",
-          "x-ms-read-only": true,
-          "maxLength": 160
-        },
-        "amp_accountidyominame": {
-          "type": "string",
-          "title": "amp_accountidyominame",
-          "x-ms-dataverse-attribute": "amp_accountidyominame",
-          "x-ms-dataverse-type": "StringType",
-          "x-ms-schema-name": "amp_accountidYomiName",
-          "x-ms-read-only": true,
-          "maxLength": 160
-        },
         "amp_amount": {
           "type": "string",
           "title": "Amount",
@@ -188,6 +162,23 @@
           "x-ms-dataverse-type": "VirtualType",
           "x-ms-schema-name": "amp_sourceName",
           "x-ms-read-only": true
+        },
+        "amp_sponsorid": {
+          "type": "string",
+          "title": "Sponsor",
+          "x-ms-dataverse-attribute": "amp_sponsorid",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "amp_sponsorid",
+          "required": true
+        },
+        "amp_sponsoridname": {
+          "type": "string",
+          "title": "amp_sponsoridname",
+          "x-ms-dataverse-attribute": "amp_sponsoridname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_sponsoridName",
+          "x-ms-read-only": true,
+          "maxLength": 200
         },
         "amp_sponsorpackageid": {
           "type": "string",
@@ -571,8 +562,8 @@
         }
       },
       "required": [
-        "amp_accountid",
         "amp_programid",
+        "amp_sponsorid",
         "amp_sponsorshipid",
         "createdbyyominame",
         "createdonbehalfbyyominame",

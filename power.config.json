@@ -25,14 +25,6 @@
           "entitySetName": "amp_stagedefinitions",
           "logicalName": "amp_stagedefinition"
         },
-        "positions": {
-          "entitySetName": "amp_positions",
-          "logicalName": "amp_position"
-        },
-        "employeepositions": {
-          "entitySetName": "amp_employeepositions",
-          "logicalName": "amp_employeeposition"
-        },
         "employeeprofiles": {
           "entitySetName": "amp_employeeprofiles",
           "logicalName": "amp_employeeprofile"
@@ -40,10 +32,6 @@
         "curricula": {
           "entitySetName": "amp_curriculums",
           "logicalName": "amp_curriculum"
-        },
-        "instructors": {
-          "entitySetName": "amp_instructors",
-          "logicalName": "amp_instructor"
         },
         "instructorsetups": {
           "entitySetName": "amp_instructorsetups",
@@ -137,10 +125,6 @@
           "entitySetName": "accounts",
           "logicalName": "account"
         },
-        "contacts": {
-          "entitySetName": "contacts",
-          "logicalName": "contact"
-        },
         "partners": {
           "entitySetName": "amp_partners",
           "logicalName": "amp_partner"
@@ -216,6 +200,14 @@
         "environmentvariablevalues": {
           "entitySetName": "environmentvariablevalues",
           "logicalName": "environmentvariablevalue"
+        },
+        "people": {
+          "entitySetName": "amp_persons",
+          "logicalName": "amp_person"
+        },
+        "venues": {
+          "entitySetName": "amp_venues",
+          "logicalName": "amp_venue"
         }
       },
       "environmentVariableName": ""

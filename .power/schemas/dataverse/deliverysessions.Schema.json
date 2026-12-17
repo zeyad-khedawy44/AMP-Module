@@ -17,6 +17,40 @@
           "x-ms-dataverse-type": "IntegerType",
           "x-ms-schema-name": "amp_attendance"
         },
+        "amp_deliverymode": {
+          "type": "string",
+          "title": "Delivery Mode",
+          "x-ms-dataverse-attribute": "amp_deliverymode",
+          "x-ms-dataverse-type": "PicklistType",
+          "x-ms-schema-name": "amp_deliverymode",
+          "enum": [
+            "On site",
+            "Hybrid",
+            "Remote"
+          ],
+          "x-ms-enum-values": [
+            749320000,
+            749320001,
+            749320002
+          ],
+          "Color": [
+            null,
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "d9d6bbc5-2cf9-f111-a2ce-00224882d001",
+          "x-ms-isGlobal": true,
+          "x-ms-optionsetdisplayname": "Delivery Mode",
+          "x-ms-optionSetType": "Picklist"
+        },
+        "amp_deliverymodename": {
+          "type": "string",
+          "title": "amp_deliverymodename",
+          "x-ms-dataverse-attribute": "amp_deliverymodename",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "amp_deliverymodeName",
+          "x-ms-read-only": true
+        },
         "amp_deliverysessionid": {
           "type": "string",
           "title": "Delivery Session",
@@ -58,22 +92,6 @@
           "x-ms-schema-name": "amp_hall",
           "maxLength": 100
         },
-        "amp_instructorid": {
-          "type": "string",
-          "title": "Instructor",
-          "x-ms-dataverse-attribute": "amp_instructorid",
-          "x-ms-dataverse-type": "LookupType",
-          "x-ms-schema-name": "amp_instructorid"
-        },
-        "amp_instructoridname": {
-          "type": "string",
-          "title": "amp_instructoridname",
-          "x-ms-dataverse-attribute": "amp_instructoridname",
-          "x-ms-dataverse-type": "StringType",
-          "x-ms-schema-name": "amp_instructoridName",
-          "x-ms-read-only": true,
-          "maxLength": 200
-        },
         "amp_name": {
           "type": "string",
           "title": "Session Title",
@@ -82,6 +100,22 @@
           "x-ms-schema-name": "amp_name",
           "x-ms-dataverse-primary-name": true,
           "maxLength": 300
+        },
+        "amp_personid": {
+          "type": "string",
+          "title": "Instructor / Speaker",
+          "x-ms-dataverse-attribute": "amp_personid",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "amp_personid"
+        },
+        "amp_personidname": {
+          "type": "string",
+          "title": "amp_personidname",
+          "x-ms-dataverse-attribute": "amp_personidname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "amp_personidName",
+          "x-ms-read-only": true,
+          "maxLength": 200
         },
         "amp_programid": {
           "type": "string",

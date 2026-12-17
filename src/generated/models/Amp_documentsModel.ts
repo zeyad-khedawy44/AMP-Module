@@ -83,7 +83,6 @@ export interface Amp_documents extends Amp_documentsBase {
   amp_sponsorshipidname?: string;
   amp_stagedefinitionidname?: string;
   amp_vendoridname?: string;
-  amp_vendoridyominame?: string;
   amp_workshopidname?: string;
   createdbyname?: string;
   createdbyyominame: string;

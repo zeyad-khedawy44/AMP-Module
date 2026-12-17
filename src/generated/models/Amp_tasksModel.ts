@@ -89,7 +89,6 @@ export interface Amp_tasksBase {
   amp_link?: string;
   amp_name: string;
   amp_notes?: string;
-  "amp_positionid@odata.bind"?: string;
   amp_priority?: Amp_tasksamp_priority;
   "amp_programid@odata.bind"?: string;
   amp_progress?: number;
@@ -117,7 +116,6 @@ export interface Amp_tasks extends Amp_tasksBase {
   amp_deliverabletypename?: string;
   amp_entityname?: string;
   amp_isoverduename?: string;
-  amp_positionidname?: string;
   amp_priorityname?: string;
   amp_programidname?: string;
   amp_projectname?: string;
@@ -143,8 +141,6 @@ export interface Amp_tasks extends Amp_tasksBase {
   versionnumber?: number;
   amp_assignmentid?: object;
   _amp_assignmentid_value?: string;
-  amp_positionid?: object;
-  _amp_positionid_value?: string;
   amp_programid?: object;
   _amp_programid_value?: string;
   amp_stagedefinitionid?: object;

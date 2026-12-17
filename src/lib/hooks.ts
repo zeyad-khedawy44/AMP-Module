@@ -5,18 +5,14 @@ import { withEntity } from "./entity";
 import { entityOf, v, type Entity } from "./model";
 import { loadBundle, type Ref } from "./workflow";
 
-/** Stage definitions + Positions of one entity. Academy (default) feeds the Academy workflow engine unchanged. */
+/** Stage definitions of one entity. Academy (default) feeds the Academy workflow engine. */
 export function useRefData(entity: Entity = "Academy"): { ref: Ref | undefined; loading: boolean } {
   const st = useTable("stagedefinition", { filter: "statecode eq 0" });
-  const pos = useTable("position", { filter: "statecode eq 0" });
   const ref = useMemo(
-    () => (st.data && pos.data ? {
-      stages: st.data.filter((d) => entityOf(d) === entity).sort((a, b) => v(a, "sequence") - v(b, "sequence")),
-      positions: pos.data,
-    } : undefined),
-    [st.data, pos.data, entity],
+    () => (st.data ? { stages: st.data.filter((d) => entityOf(d) === entity).sort((a, b) => v(a, "sequence") - v(b, "sequence")) } : undefined),
+    [st.data, entity],
   );
-  return { ref, loading: st.isLoading || pos.isLoading };
+  return { ref, loading: st.isLoading };
 }
 
 /** Programs of one entity (Academy includes rows created before the entity column existed). */
