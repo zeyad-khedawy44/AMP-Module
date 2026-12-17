@@ -94,7 +94,7 @@ export const stageDone = (b: Bundle, seq: number) => ["Completed", "N/A"].includ
 export const activeSeq = (b: Bundle) => b.stages.find((s) => choiceLabel("stagestatus", s.amp_stagestatus) === "Active")?.seq ?? (b.stages.every((s) => ["Completed", "N/A"].includes(choiceLabel("stagestatus", s.amp_stagestatus))) ? 9 : 1);
 
 // ---- Assignments & notifications -----------------------------------------
-export interface AssignmentSpec { stage: number; action: string; key: string; dueDays?: number; activityId?: string; entity?: "Academy" | "Conference" }
+export interface AssignmentSpec { stage: number; action: string; key: string; dueDays?: number; dueDate?: string; activityId?: string; entity?: "Academy" | "Conference" }
 
 /** Open a piece of work on a program stage. Access is governed by Dataverse security roles, so assignments are not tied to a person or role. */
 export async function createAssignment(ref: Ref, programId: string, a: AssignmentSpec) {
@@ -105,7 +105,7 @@ export async function createAssignment(ref: Ref, programId: string, a: Assignmen
     ...bind("programid", "program", programId),
     ...bind("stagedefinitionid", "stagedefinition", stage.amp_stagedefinitionid),
     ...(a.activityId ? bind("activityid", "operationalactivity", a.activityId) : {}),
-    amp_duedate: addWorkingDays(a.dueDays ?? 5),
+    amp_duedate: a.dueDate ?? addWorkingDays(a.dueDays ?? 5),
     amp_assignmentstatus: C("assignmentstatus", "Open"),
     amp_sourcetable: a.key,
     amp_entity: C("entity", a.entity ?? "Academy"),
@@ -223,8 +223,31 @@ export const CURRICULUM_FIELDS = ["outline", "topic", "competences", "duration",
 export const curriculumFieldsDone = (c?: Rec) => !!c && CURRICULUM_FIELDS.every((f) => filled(v(c, f)));
 export const QA_FIELDS = ["qadetails", "qaoutcomes", "qastructure", "qaassessment"];
 
-export const LAUNCH_REQUIRED = ["workshop", "price", "minparticipants", "capacity", "research", "referencelink", "budget", "expectedrevenue", "marketingbrief", "launchdate"];
-export const launchPlanComplete = (l?: Rec) => !!l && LAUNCH_REQUIRED.every((f) => filled(v(l, f))) && !!l.amp_scheduleconfirmed;
+// Fields that must be filled before Go (same list as the Academy prototype, section 4A).
+export const LAUNCH_REQUIRED = ["month", "workshop", "specialtyid", "level", "targetaudience", "duration", "teachingmethod", "shootingstatus",
+  "supplementchange", "launchdate", "priority", "research", "marketingbrief", "referencelink"];
+const LAUNCH_LABELS: Record<string, string> = {
+  month: "Launch Month", workshop: "Workshop", specialtyid: "Specialty", level: "Level", targetaudience: "Target Audience", duration: "Duration",
+  teachingmethod: "Teaching Method", shootingstatus: "Instructor Shooting Status", supplementchange: "Supplement Change (enter None if there is none)",
+  launchdate: "Launch Date", priority: "Priority", research: "Research", marketingbrief: "Marketing Brief", referencelink: "Reference Link",
+};
+const lpNum = (l: Rec, f: string) => Number(v(l, f) ?? 0) || 0;
+/** What is still missing before the Academy Manager can record Go (saved values only). */
+export function launchPlanMissing(l?: Rec): string[] {
+  if (!l) return ["Launch Planning record"];
+  const out = LAUNCH_REQUIRED.filter((f) => !filled(f.endsWith("id") ? lid(l, f) : v(l, f))).map((f) => LAUNCH_LABELS[f] ?? f);
+  if (lpNum(l, "price") <= 0) out.push("Price above 0");
+  if (lpNum(l, "minparticipants") <= 0) out.push("Min Participants above 0");
+  if (lpNum(l, "capacity") <= 0) out.push("Capacity above 0");
+  else if (lpNum(l, "minparticipants") > lpNum(l, "capacity")) out.push("Min Participants not more than Capacity");
+  if (lpNum(l, "budget") <= 0) out.push("Budget above 0");
+  if (lpNum(l, "expectedrevenue") <= 0) out.push("Expected Revenue above 0");
+  if (!l.amp_scheduleconfirmed) out.push("Schedule Confirmed (tick it)");
+  if (!l.amp_studiorequested) out.push("Studio Requested (tick it)");
+  if (choiceLabel("studiostatus", l.amp_studiostatus) !== "Ready") out.push("Studio Status = Ready");
+  return out;
+}
+export const launchPlanComplete = (l?: Rec) => launchPlanMissing(l).length === 0;
 
 export const routeOf = (b: Bundle) => choiceLabel("route", b.program.amp_route) || "B2C";
 export function commercialErrors(b: Bundle): string[] {
@@ -250,15 +273,45 @@ export function commercialErrors(b: Bundle): string[] {
   return e;
 }
 
+// Data each lane needs before it can be completed (same as the Academy prototype, section 4C).
 export const LANE_REQUIRED: Record<string, string[]> = {
-  Instructors: ["instructortype", "fee", "agenda"],
-  "Logistics & Place": ["deliverymode", "materials", "budget"], // Academy has no venue: On site / Hybrid / Remote
-  Attendees: ["attendeetype", "paymentmethodid", "expectedcount", "attendeelist"],
-  Sponsorships: ["sponsorid", "amount"],
+  Instructors: ["agenda"],
+  "Logistics & Place": ["deliverymode", "materials"], // Academy has no venue: Delivery mode stands in for the prototype's Venue
+  Attendees: ["attendeelist"],
+  Sponsorships: ["sponsorid"],
 };
+const LANE_LABELS: Record<string, string> = { agenda: "Agenda", deliverymode: "Delivery Mode", materials: "Materials", attendeelist: "Attendee List", sponsorid: "Sponsor" };
 export const laneName = (l: Rec) => choiceLabel("operationallane", l.amp_lane);
-export const laneDataOk = (l: Rec) =>
-  (LANE_REQUIRED[laneName(l)] || []).every((f) => (f.endsWith("id") ? !!lid(l, f) : filled(v(l, f))));
+export function laneMissing(l: Rec): string[] {
+  const name = laneName(l);
+  const out = (LANE_REQUIRED[name] || []).filter((f) => !(f.endsWith("id") ? !!lid(l, f) : filled(v(l, f)))).map((f) => LANE_LABELS[f] ?? f);
+  if (name === "Attendees" && !((num(l.amp_expectedcount) ?? 0) > 0)) out.push("Expected Count above 0");
+  if (name === "Sponsorships" && !((num(l.amp_amount) ?? 0) > 0)) out.push("Sponsorship Amount above 0");
+  return out;
+}
+export const laneDataOk = (l: Rec) => laneMissing(l).length === 0;
+/** Saving lane data or logging an interaction moves a lane to In Progress and raises its progress (prototype: 30% / 55%). */
+export function laneTouch(l: Rec, minProgress: number): Rec {
+  const st = choiceLabel("activitystatus", l.amp_activitystatus);
+  return {
+    ...(st === "Completed" ? {} : { amp_activitystatus: C("activitystatus", "In Progress") }),
+    amp_progress: Math.max(num(l.amp_progress) ?? 0, minProgress),
+  };
+}
+/** Follow-up from an interaction becomes a task on the lane, due on the follow-up date. */
+export const followupKey = (l: Rec, visitId: string) => `s4:lane:${laneName(l)}:fu:${visitId}`;
+export async function afterLaneInteraction(ref: Ref, b: Bundle, l: Rec, visit: Rec) {
+  await update("operationalactivity", l.amp_operationalactivityid, { ...laneTouch(l, 55), amp_interactioncount: laneVisits(b, l).length + 1 });
+  if (filled(visit.amp_followupdate)) {
+    const target = visit["_amp_personid_value@OData.Community.Display.V1.FormattedValue"] || visit.amp_name || laneName(l);
+    await createAssignment(ref, b.program.amp_programid, { stage: 4, action: `Follow up with ${target}`, key: followupKey(l, visit.amp_visitid),
+      dueDate: String(visit.amp_followupdate).slice(0, 10), activityId: l.amp_operationalactivityid });
+  }
+}
+export async function closeLaneFollowup(s: Session, b: Bundle, l: Rec, visitId: string) {
+  await update("visit", visitId, { amp_followupcompleted: true });
+  await closeAssignments(s, b.program.amp_programid, followupKey(l, visitId));
+}
 export const laneVisits = (b: Bundle, l: Rec) => b.visits.filter((x) => lid(x, "activityid") === l.amp_operationalactivityid);
 export const laneOpenFollowups = (b: Bundle, l: Rec) => laneVisits(b, l).filter((x) => filled(x.amp_followupdate) && !x.amp_followupcompleted).length;
 export const laneDone = (l: Rec) => choiceLabel("activitystatus", l.amp_activitystatus) === "Completed";
@@ -446,14 +499,14 @@ export async function lockCurriculum(s: Session, b: Bundle) {
 
 // ---- Stage 4: launch, commercial, lanes, finance -------------------------
 export async function submitLaunchPlan(s: Session, ref: Ref, b: Bundle) {
-  if (!launchPlanComplete(b.rec.launchplan)) fail("The complete Launch Planning record is required before Go");
+  if (!launchPlanComplete(b.rec.launchplan)) fail(`Complete the Launch Planning record before Go. Still needed: ${launchPlanMissing(b.rec.launchplan).join(", ")}`);
   await update("launchplan", b.rec.launchplan!.amp_launchplanid, { amp_recordstatus: C("recordstatus", "Ready for Manager") });
   await closeAssignments(s, b.program.amp_programid, "s4:launch");
   await createAssignment(ref, b.program.amp_programid, { stage: 4, action: "Decide Launch Planning Go / No-Go", key: "s4:go", dueDays: 3 });
 }
 
 export async function decideLaunch(s: Session, ref: Ref, b: Bundle, decision: "Go" | "No-Go", reason: string) {
-  if (!launchPlanComplete(b.rec.launchplan)) fail("The complete Launch Planning record is required before Go");
+  if (decision === "Go" && !launchPlanComplete(b.rec.launchplan)) fail(`Complete the Launch Planning record before Go. Still needed: ${launchPlanMissing(b.rec.launchplan).join(", ")}`);
   if (decision === "No-Go" && !filled(reason)) fail("Enter the No-Go reason before recording the decision");
   const lp = b.rec.launchplan!;
   await update("launchplan", lp.amp_launchplanid, {
@@ -495,14 +548,17 @@ export function assertLaneOpen(b: Bundle) {
 export async function completeLane(s: Session, b: Bundle, l: Rec) {
   assertLaneOpen(b);
   if (!laneDataOk(l) || laneVisits(b, l).length === 0 || laneOpenFollowups(b, l) > 0)
-    fail("Complete the required activity data, record an interaction, and close follow-ups first");
+    fail(`Complete the required activity data, record an interaction, and close follow-ups first${laneMissing(l).length ? ` (missing: ${laneMissing(l).join(", ")})` : ""}`);
   await update("operationalactivity", l.amp_operationalactivityid, { amp_activitystatus: C("activitystatus", "Completed"), amp_progress: 100 });
   await closeAssignments(s, b.program.amp_programid, `s4:lane:${laneName(l)}`);
 }
 
 export async function approveLanes(s: Session, ref: Ref, b: Bundle) {
-  if (!(b.lanes.length === 4 && b.lanes.every(laneDone))) fail("All four operational activities must be completed before supervisor approval");
-  await Promise.all(b.lanes.map((l) => update("operationalactivity", l.amp_operationalactivityid, { amp_supervisorapproved: true })));
+  if (!(b.lanes.length === 4 && b.lanes.every(laneDone))) {
+    await Promise.all(b.lanes.map((l) => update("operationalactivity", l.amp_operationalactivityid, { amp_reviewstatus: C("opsreview", "Returned") })));
+    fail("Review returned: all four operational activities must be completed before supervisor approval");
+  }
+  await Promise.all(b.lanes.map((l) => update("operationalactivity", l.amp_operationalactivityid, { amp_supervisorapproved: true, amp_reviewstatus: C("opsreview", "Approved") })));
   await createAssignment(ref, b.program.amp_programid, { stage: 4, action: "Confirm sponsorship collection and settle instructor and vendor payments", key: "s4:finance:treasury" });
   await createAssignment(ref, b.program.amp_programid, { stage: 4, action: "Record actual revenue and cost and close the P&L", key: "s4:finance:pmb" });
 }
@@ -511,13 +567,17 @@ export function assertFinanceOpen(b: Bundle) {
   if (!(b.lanes.length === 4 && b.lanes.every((l) => !!l.amp_supervisorapproved))) fail("Operational activities must be approved by the supervisor before Finance begins.");
 }
 
-export async function closeFinance(s: Session, b: Bundle) {
+export const financeNet = (f?: Rec) => (num(f?.amp_actualrevenue) ?? 0) + (num(f?.amp_sponsorshipamount) ?? 0) - (num(f?.amp_actualcost) ?? 0);
+/** Closing Finance also completes stage 4 and opens stage 5, as in the prototype. */
+export async function closeFinance(s: Session, ref: Ref, b: Bundle) {
   assertFinanceOpen(b);
   const f = b.rec.finance!;
-  if (!(f.amp_sponsorshipcollected && f.amp_instructorpaid && f.amp_vendorpaid && filled(f.amp_paymentproof) && f.amp_pnlclosed))
+  if (!(f.amp_instructorpaid && f.amp_vendorpaid && filled(f.amp_paymentproof) && f.amp_pnlclosed))
     fail("Complete Treasury settlements/evidence and close the PMB P&L first");
-  await update("finance", f.amp_financeid, { amp_recordstatus: C("recordstatus", "Completed") });
+  const done = { amp_recordstatus: C("recordstatus", "Completed") };
+  await update("finance", f.amp_financeid, done);
   await closeAssignments(s, b.program.amp_programid, "s4:finance");
+  await completeStage(s, ref, { ...b, rec: { ...b.rec, finance: { ...f, ...done } } }, 4);
 }
 
 // ---- Stage 5: readiness, delivery, assessment ----------------------------

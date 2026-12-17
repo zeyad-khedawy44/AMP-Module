@@ -7,7 +7,7 @@ import { CheckmarkCircle20Filled, Circle20Regular, LockClosed20Regular } from "@
 import { useState, type ReactNode } from "react";
 import { DataTable } from "../components/DataTable";
 import { EntityDialog, EntityForm } from "../components/EntityForm";
-import { Empty, Section, StatusBadge, fmtDate, fmtDateTime, useAction, useStyles } from "../components/ui";
+import { Empty, Section, StatusBadge, fmtDate, fmtDateTime, fmtMoney, useAction, useStyles } from "../components/ui";
 import { create, list, update } from "../lib/dv";
 import { useRefreshAll } from "../lib/hooks";
 import { bind, C, choiceLabel, choiceOptions, isPersonType, lid, lname, v, type Rec, type TableName } from "../lib/model";
@@ -16,7 +16,7 @@ import {
   addImprovementAction, addIncident, approveLanes, assertCanQA, assessmentErrors, closeFinance, commercialErrors, completeAssessment,
   completeCommercial, completeDelivery, completeImprovementAction, completeLane, completeStage, decideGreenlight, decideLaunch,
   decideReadiness, deliveryErrors, graduateErrors, LANE_REQUIRED, laneDataOk, laneDone, laneName, laneOpenFollowups, laneVisits,
-  launchPlanComplete, lockCurriculum, QA_FIELDS, READINESS_ITEMS, readinessFromEvidence, resolveIncident, routeOf, stageChecks,
+  afterLaneInteraction, closeLaneFollowup, financeNet, laneMissing, laneTouch, launchPlanComplete, launchPlanMissing, lockCurriculum, QA_FIELDS, READINESS_ITEMS, readinessFromEvidence, resolveIncident, routeOf, stageChecks,
   stageDone, stageStatus, submitLaunchPlan, type Bundle, type Ref,
 } from "../lib/workflow";
 import { NEW_PROGRAM_FIELDS } from "./Programs";
@@ -252,14 +252,31 @@ function Stage3({ b }: PanelProps) {
 }
 
 // ---- Stage 4: Launch, commercial, operations, finance ----------------------------------------------
-const LAUNCH_FIELDS = ["month", "workshop", "specialtyid", "level", "targetaudience", "duration", "teachingmethod", "handson", "instructorshooting", "supplementchange", "price", "launchdate", "priority", "research", "referencelink", "minparticipants", "capacity", "budget", "expectedrevenue", "scheduleconfirmed", "marketingbrief", "studiorequested", "studiostatus"];
+const LAUNCH_FIELDS = ["month", "workshop", "specialtyid", "level", "targetaudience", "duration", "teachingmethod", "handson", "shootingstatus", "supplementchange", "price", "launchdate", "priority", "research", "referencelink", "minparticipants", "capacity", "budget", "expectedrevenue", "scheduleconfirmed", "marketingbrief", "studiorequested", "studiostatus", "comment"];
 const B2C_FIELDS = ["b2cstatus", "b2cfee", "b2cpaymentmethodid", "b2cleads", "b2cregistered", "b2cpaid", "b2cwaitlist"];
 const B2B_FIELDS = ["b2bstatus", "b2baccountid", "b2bstage", "b2bproposal", "b2bcontract", "b2bvalue", "b2bparticipants"];
 
+// Expected P&L / contribution = expected revenue − approved budget (as in the Academy prototype).
 function marginStatus(budget?: number | null, revenue?: number | null) {
   if (budget == null || revenue == null) return undefined;
-  if (revenue < budget) return C("marginstatus", "Negative");
-  return revenue === 0 || (revenue - budget) / revenue < 0.2 ? C("marginstatus", "Below Target") : C("marginstatus", "Healthy");
+  const c = revenue - budget;
+  return C("marginstatus", c > 0 ? "Positive" : c === 0 ? "Break-even" : "Negative");
+}
+
+function SubStepCards({ steps }: { steps: [string, string, string, string][] }) {
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10 }}>
+      {steps.map(([n, label, status, rule]) => (
+        <div key={n} style={{ border: `1px solid ${status === "Completed" ? tokens.colorPaletteGreenBorder2 : tokens.colorNeutralStroke2}`, borderRadius: 8, padding: "10px 12px",
+          background: status === "Completed" ? tokens.colorPaletteGreenBackground1 : tokens.colorNeutralBackground1, display: "flex", flexDirection: "column", gap: 4 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
+            <Text weight="semibold">{n} · {label}</Text><StatusBadge value={status} />
+          </div>
+          <Text size={200}>{rule}</Text>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 function Stage4({ b, ref }: PanelProps) {
@@ -277,13 +294,28 @@ function Stage4({ b, ref }: PanelProps) {
   const fin = b.rec.finance;
   const finDone = choiceLabel("recordstatus", fin?.amp_recordstatus) === "Completed";
   const commFields = [...(route !== "B2B" ? B2C_FIELDS : []), ...(route !== "B2C" ? B2B_FIELDS : [])];
+  const stageActive = isOpen(b, 4) || stageDone(b, 4);
+  const step = (done: boolean, prevDone: boolean) => (done || stageDone(b, 4) ? "Completed" : prevDone && stageActive ? "Active" : "Upcoming");
+  const budget = lp?.amp_budget, revenue = lp?.amp_expectedrevenue;
+  const contribution = budget != null && revenue != null ? Number(revenue) - Number(budget) : null;
 
   return (
     <>
-      <Section title={<span>4.1 Launch planning <StatusBadge value={choiceLabel("recordstatus", lp?.amp_recordstatus)} /> {decision && <StatusBadge value={decision} />}</span>}>
+      <Section title="Stage 4 steps">
+        <Text size={200}>One controlled stage: complete Launch Planning, Commercial, the four Operational Activities and Finance in sequence. PMB and Treasury keep separate Finance responsibilities.</Text>
+        <SubStepCards steps={[
+          ["4A", "Launch Planning", step(decided, true), "Academy Manager Go decision"],
+          ["4B", "Commercial", step(commDone, decided), "All applicable B2C / B2B routes completed"],
+          ["4C", "Operational Activities", step(lanesApproved, commDone), "Four lanes completed and supervisor-approved"],
+          ["4D", "Finance", step(finDone, lanesApproved), "PMB financials, Treasury settlements, evidence and final P&L"],
+        ]} />
+      </Section>
+
+      <Section title={<span>4A · Launch planning <StatusBadge value={choiceLabel("recordstatus", lp?.amp_recordstatus)} /> {decision && <StatusBadge value={decision} />}</span>}>
         <RecForm b={b} table="launchplan" only={LAUNCH_FIELDS} editable={open && !decided} readOnlyExtra={launchRo}
           transform={(p, x) => { const m = marginStatus(x.budget === "" ? null : Number(x.budget), x.expectedrevenue === "" ? null : Number(x.expectedrevenue)); return m ? { ...p, amp_marginstatus: m } : p; }} />
-        {lp?.amp_marginstatus != null && <Text size={200}>Margin status: <StatusBadge value={choiceLabel("marginstatus", lp.amp_marginstatus)} /></Text>}
+        <Text size={200}>Expected P&L / contribution: <Text weight="semibold">{contribution == null ? "—" : fmtMoney(contribution)}</Text>
+          {lp?.amp_marginstatus != null && <> · Margin status: <StatusBadge value={choiceLabel("marginstatus", lp.amp_marginstatus)} /></>}</Text>
         {lp?.amp_decisionreason && <Text size={200}>Decision reason: {lp.amp_decisionreason}</Text>}
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {open && !decided && (
@@ -296,10 +328,16 @@ function Stage4({ b, ref }: PanelProps) {
             </>
           )}
         </div>
-        {open && !decided && !launchPlanComplete(lp) && <Text size={200}>The complete Launch Planning record (including schedule confirmed) is required before Go.</Text>}
+        {open && !decided && !launchPlanComplete(lp) && (
+          <>
+            <Errors list={launchPlanMissing(lp)} />
+            <Text size={200}>Fill these in and press Save on the form; Go becomes available once the saved record is complete.</Text>
+          </>
+        )}
+        {decided && <MessageBar intent="success"><MessageBarBody>Go recorded{lp?.amp_decidedon ? ` on ${fmtDateTime(lp.amp_decidedon)}` : ""}. Continue with 4B Commercial below.</MessageBarBody></MessageBar>}
       </Section>
 
-      <Section title={<span>4.2 Commercial ({route}) <StatusBadge value={choiceLabel("recordstatus", comm?.amp_recordstatus)} /></span>}>
+      <Section title={<span>4B · Commercial ({route}) <StatusBadge value={choiceLabel("recordstatus", comm?.amp_recordstatus)} /></span>}>
         {!decided ? <Gate text="Academy Manager Go is required before Commercial can begin." /> : (
           <>
             <RecForm b={b} table="commercial" only={commFields} editable={open && !commDone}
@@ -317,23 +355,24 @@ function Stage4({ b, ref }: PanelProps) {
         )}
       </Section>
 
-      <Section title="4.3 Operational activities" actions={commDone && !lanesApproved && open && (
+      <Section title="4C · Operational activities" actions={commDone && !lanesApproved && open && (
         <Button appearance="primary" disabled={busy} onClick={() => act(() => approveLanes(s, ref, b), "Lanes approved — Finance is open")}>Supervisor approval</Button>
       )}>
         {!commDone ? <Gate text="Complete Commercial to activate the four operational lanes." /> : (
           <>
+            <Text size={200}>Supervisor review status: <StatusBadge value={choiceLabel("opsreview", b.lanes[0]?.amp_reviewstatus) || "Not Started"} /> · The four activities run in parallel; each can progress on its own.</Text>
             {lanesApproved && <MessageBar intent="success"><MessageBarBody>All four lanes approved by the supervisor.</MessageBarBody></MessageBar>}
             {b.lanes.map((l) => <LanePanel key={l.amp_operationalactivityid} b={b} ref={ref} lane={l} />)}
           </>
         )}
       </Section>
 
-      <Section title={<span>4.4 Finance controls <StatusBadge value={choiceLabel("recordstatus", fin?.amp_recordstatus)} /></span>}>
+      <Section title={<span>4D · Finance controls <StatusBadge value={choiceLabel("recordstatus", fin?.amp_recordstatus)} /></span>}>
         {!lanesApproved ? <Gate text="Finance opens after the supervisor approves all four operational lanes." /> : (
           <FinanceForm b={b} editable={open && !finDone} />
         )}
         {lanesApproved && open && !finDone && (
-          <div><Button appearance="primary" disabled={busy} onClick={() => act(() => closeFinance(s, b), "Finance controls closed")}>Close finance controls</Button></div>
+          <div><Button appearance="primary" disabled={busy} onClick={() => act(() => closeFinance(s, ref, b), "Finance closed — Stage 4 completed and Readiness is open")}>Close finance controls</Button></div>
         )}
       </Section>
 
@@ -344,16 +383,30 @@ function Stage4({ b, ref }: PanelProps) {
 }
 
 const PMB = ["actualrevenue", "actualcost", "pnlclosed", "comment"];
-const TREASURY = ["sponsorshipcollected", "instructorpaid", "vendorpaid", "paymentproof"];
+const TREASURY = ["sponsorshipamount", "instructorpaid", "vendorpaid", "paymentproof"];
 export function FinanceForm({ b, editable }: { b: Bundle; editable: boolean }) {
-  const ro = ["margin"];
+  const f = b.rec.finance;
+  const tile = (label: string, value: number) => (
+    <div style={{ border: `1px solid ${tokens.colorNeutralStroke2}`, borderRadius: 8, padding: "8px 12px", minWidth: 160 }}>
+      <Text size={200}>{label}</Text><br /><Text weight="semibold" size={500}>{fmtMoney(value)}</Text>
+    </div>
+  );
   return (
-    <RecForm b={b} table="finance" only={[...TREASURY, ...PMB, "margin"]} editable={editable} readOnlyExtra={ro}
-      transform={(p, x) => {
-        if (!("amp_actualrevenue" in p) && !("amp_actualcost" in p)) return p;
-        const rev = Number(x.actualrevenue || 0), cost = Number(x.actualcost || 0);
-        return { ...p, amp_margin: rev - cost };
-      }} />
+    <>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+        {tile("Actual Revenue", Number(f?.amp_actualrevenue ?? 0))}
+        {tile("Sponsorship Collected", Number(f?.amp_sponsorshipamount ?? 0))}
+        {tile("Actual Cost", Number(f?.amp_actualcost ?? 0))}
+        {tile("Net Result", financeNet(f))}
+      </div>
+      <RecForm b={b} table="finance" only={[...TREASURY, ...PMB]} editable={editable}
+        transform={(p, x) => {
+          if (!["amp_actualrevenue", "amp_actualcost", "amp_sponsorshipamount"].some((k) => k in p)) return p;
+          const n = (k: string) => Number(x[k] || 0);
+          return { ...p, amp_margin: n("actualrevenue") + n("sponsorshipamount") - n("actualcost") };
+        }} />
+      <Text size={200}>Net Result = actual revenue + sponsorship collected − actual cost. PMB owns the actual results and P&L; Treasury owns settlements and collected funds.</Text>
+    </>
   );
 }
 
@@ -365,7 +418,7 @@ const LANE_FORM: Record<string, string[]> = {
   Sponsorships: ["sponsorid", "amount"],
 };
 
-export function LanePanel({ b, lane }: { b: Bundle; ref: Ref; lane: Rec }) {
+export function LanePanel({ b, ref, lane }: { b: Bundle; ref: Ref; lane: Rec }) {
   const { s, busy, act } = useWf();
   const [log, setLog] = useState(false);
   const name = laneName(lane);
@@ -375,7 +428,7 @@ export function LanePanel({ b, lane }: { b: Bundle; ref: Ref; lane: Rec }) {
   const visits = laneVisits(b, lane);
   const openFu = laneOpenFollowups(b, lane);
   const missing: string[] = [];
-  if (!laneDataOk(lane)) missing.push(`Complete the ${name} data: ${(LANE_REQUIRED[name] || []).join(", ")}`);
+  if (!laneDataOk(lane)) missing.push(`Complete the ${name} data: ${laneMissing(lane).join(", ")}`);
   if (!visits.length) missing.push("Record at least one interaction");
   if (openFu) missing.push(`Close ${openFu} open follow-up(s)`);
   return (
@@ -391,7 +444,8 @@ export function LanePanel({ b, lane }: { b: Bundle; ref: Ref; lane: Rec }) {
           {editable && <Button appearance="primary" disabled={busy} onClick={() => act(() => completeLane(s, b, lane), `${name} completed`)}>Complete activity</Button>}
         </div>
       </div>
-      <RecForm b={{ ...b, rec: { ...b.rec, operationalactivity: lane } }} table="operationalactivity" only={[...LANE_FORM[name], "progress", "comment"]} editable={editable} />
+      <RecForm b={{ ...b, rec: { ...b.rec, operationalactivity: lane } }} table="operationalactivity" only={[...LANE_FORM[name], "progress", "comment"]} editable={editable}
+        transform={(p) => ({ ...laneTouch(lane, 30), ...p, ...(p.amp_progress != null ? { amp_progress: Math.max(Number(p.amp_progress) || 0, 30) } : {}) })} />
       {!done && commDone && <Errors list={missing} />}
       <Divider />
       <Text weight="semibold">Interactions ({visits.length})</Text>
@@ -409,7 +463,7 @@ export function LanePanel({ b, lane }: { b: Bundle; ref: Ref; lane: Rec }) {
             r.amp_followupcompleted ? <Text size={200}>{fmtDate(r.amp_followupdate)} ✓</Text> : (
               <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
                 <Text size={200}>{fmtDate(r.amp_followupdate)}</Text>
-                {editable && <Button size="small" onClick={() => act(() => update("visit", r.amp_visitid, { amp_followupcompleted: true }), "Follow-up closed")}>Close</Button>}
+                {editable && <Button size="small" onClick={() => act(() => closeLaneFollowup(s, b, lane, r.amp_visitid), "Follow-up closed")}>Close</Button>}
               </span>
             )) : "—" },
         ]}
@@ -419,9 +473,7 @@ export function LanePanel({ b, lane }: { b: Bundle; ref: Ref; lane: Rec }) {
         labels={{ personid: "Target", name: "Activity Objective/Outcome", outcome: "Outcome / Comment", visitdate: "Date", visittype: "Interaction Type", followupdate: "Follow-Up Date", evidence: "Evidence" }}
         required={["outcome"]}
         fixed={{ ...bind("programid", "program", b.program.amp_programid), ...bind("activityid", "operationalactivity", lane.amp_operationalactivityid), amp_visitstatus: C("visitstatus", "Completed") }}
-        onSaved={() => act(async () => {
-          await update("operationalactivity", lane.amp_operationalactivityid, { amp_interactioncount: visits.length + 1 });
-        }, "Interaction logged")} />
+        onSaved={(r) => act(() => afterLaneInteraction(ref, b, lane, r), r.amp_followupdate ? "Interaction saved and follow-up task created" : "Interaction logged")} />
     </div>
   );
 }
