@@ -171,7 +171,7 @@ const QA_LABELS: Record<string, string> = {
   qadetails: "Details — outline, topic, competences, duration", qaoutcomes: "Learning outcomes reviewed",
   qastructure: "Structure and duration validated", qaassessment: "Assessment blueprint validated",
 };
-function Stage2({ b }: PanelProps) {
+function Stage2({ b, ref }: PanelProps) {
   const { s, busy, act } = useWf();
   const c = b.rec.curriculum;
   const locked = !!c?.amp_locked;
@@ -189,7 +189,7 @@ function Stage2({ b }: PanelProps) {
             onChange={(_, d) => act(async () => { assertCanQA(s, b); await update("curriculum", c!.amp_curriculumid, { [`amp_${f}`]: d.checked }); }, "QA updated")} />
         ))}
         <div>
-          <Button appearance="primary" disabled={busy || locked || !isOpen(b, 2)} onClick={() => act(() => lockCurriculum(s, b), "Curriculum locked")}>Lock & release curriculum</Button>
+          <Button appearance="primary" disabled={busy || locked || !isOpen(b, 2)} onClick={() => act(() => lockCurriculum(s, ref, b), "Curriculum locked — stage 2 completes when every requirement is met")}>Lock & release curriculum</Button>
         </div>
       </Section>
     </>
@@ -495,10 +495,19 @@ function Stage5({ b, ref }: PanelProps) {
   const [editSession, setEditSession] = useState<Rec>();
   const [addInc, setAddInc] = useState(false);
   const [resolve, setResolve] = useState<Rec>();
+  const s5 = (done: boolean, prev: boolean) => (done || stageDone(b, 5) ? "Completed" : prev && (open || stageDone(b, 5)) ? "Active" : "Upcoming");
 
   return (
     <>
-      <Section title={<span>5.1 Readiness checklist {decision && <StatusBadge value={decision} />}</span>}
+      <Section title="Stage 5 steps">
+        <Text size={200}>One controlled stage: Readiness is the decision gate. Go or Conditional Go unlocks Delivery; completed Delivery unlocks Assessment & Certification.</Text>
+        <SubStepCards steps={[
+          ["5A", "Readiness", s5(go, true), "Checklist and Academy Manager decision"],
+          ["5B", "Delivery", s5(deliveryDone, go), "Sessions, attendance, evidence and resolved incidents"],
+          ["5C", "Assessment & Certification", s5(assessDone, deliveryDone), "Valid results and certificate evidence"],
+        ]} />
+      </Section>
+      <Section title={<span>5A · Readiness checklist {decision && <StatusBadge value={decision} />}</span>}
         actions={canPrep && <Button disabled={busy} onClick={() => act(() => update("readiness", r!.amp_readinessid, { ...readinessFromEvidence(b), ...bind("preparedbyid", "systemuser", s.userId) }), "Checklist refreshed from program evidence")}>Refresh from evidence</Button>}>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(230px, 100%), 1fr))", gap: 6 }}>
           {READINESS_ITEMS.map(([f, label]) => (
@@ -516,7 +525,7 @@ function Stage5({ b, ref }: PanelProps) {
         )}
       </Section>
 
-      <Section title={<span>5.2 Delivery <StatusBadge value={choiceLabel("recordstatus", d?.amp_recordstatus)} /></span>}>
+      <Section title={<span>5B · Delivery <StatusBadge value={choiceLabel("recordstatus", d?.amp_recordstatus)} /></span>}>
         {!go ? <Gate text="Delivery is locked until the Academy Manager records Go or Conditional Go." /> : (
           <>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -567,7 +576,7 @@ function Stage5({ b, ref }: PanelProps) {
         )}
       </Section>
 
-      <Section title={<span>5.3 Assessment & certification <StatusBadge value={choiceLabel("recordstatus", b.rec.assessment?.amp_recordstatus)} /></span>}>
+      <Section title={<span>5C · Assessment & certification <StatusBadge value={choiceLabel("recordstatus", b.rec.assessment?.amp_recordstatus)} /></span>}>
         {!go ? <Gate text="Assessment opens with delivery." /> : (
           <>
             <RecForm b={b} table="assessment" only={["assessmentcompleted", "passcount", "feedbackscore", "resultfile", "certificatesissued", "certificatefile", "comment"]}
@@ -580,7 +589,7 @@ function Stage5({ b, ref }: PanelProps) {
               }} />
             {!assessDone && <Errors list={assessmentErrors(b)} />}
             {open && !assessDone && (
-              <div><Button appearance="primary" disabled={busy} onClick={() => act(() => completeAssessment(s, b), "Assessment completed")}>Complete assessment</Button></div>
+              <div><Button appearance="primary" disabled={busy} onClick={() => act(() => completeAssessment(s, ref, b), "Assessment completed")}>Complete assessment</Button></div>
             )}
           </>
         )}
@@ -673,7 +682,7 @@ function Stage7({ b, ref }: PanelProps) {
             { key: "d", label: "Due", render: (a) => fmtDate(a.amp_duedate) },
             { key: "s", label: "Status", render: (a) => <StatusBadge value={choiceLabel("actionstatus", a.amp_actionstatus)} /> },
             { key: "x", label: "", render: (a) => choiceLabel("actionstatus", a.amp_actionstatus) !== "Done"
-              ? <Button size="small" disabled={busy} onClick={() => act(() => completeImprovementAction(s, b, a), "Action done")}>Mark done</Button> : null },
+              ? <Button size="small" disabled={busy} onClick={() => act(() => completeImprovementAction(s, ref, b, a), "Action done")}>Mark done</Button> : null },
           ]}
         />
         {open && (

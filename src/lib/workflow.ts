@@ -208,6 +208,7 @@ export async function decideGreenlight(s: Session, ref: Ref, b: Bundle, decision
     ...bind("greenlightbyid", "systemuser", s.userId),
   });
   await closeAssignments(s, b.program.amp_programid, "s1:greenlight");
+  if (decision === "Approved") await autoComplete(s, ref, b.program.amp_programid, 1); // prototype: Greenlight opens Curriculum
   if (decision === "Returned") {
     const owner = lid(b.program, "programownerid");
     if (owner) await notifyUser(owner, "Program request returned", reason || "The Academy Manager returned the request for revision.", b.program.amp_programid, "Decision");
@@ -377,9 +378,10 @@ export function stageChecks(b: Bundle, seq: number): Check[] {
         ck("Instructor selected", b.programInstructors.some((p) => choiceLabel("selectionstatus", p.amp_selectionstatus) === "Selected")),
         ck("R/H, engagement, schedule, level, groups and source recorded",
           !!s && filled(s.amp_rateperhour) && s.amp_projectbased != null && filled(s.amp_workschedule) && filled(s.amp_level) && filled(s.amp_assignedgroups) && filled(s.amp_instructorsource)),
-        ck("Fee approved", !!s?.amp_feeapproved),
-        ck("Contract signed", !!s?.amp_contractsigned),
-        ck("Onboarding complete", !!s?.amp_onboardingcomplete),
+        ck("Selected instructor evaluated", b.programInstructors.some((p) => choiceLabel("selectionstatus", p.amp_selectionstatus) === "Selected" && filled(p.amp_evaluation))),
+        ck("Agreed fee above 0 and approved", (num(s?.amp_agreedfee) ?? 0) > 0 && !!s?.amp_feeapproved),
+        ck("Contract signed with reference", !!s?.amp_contractsigned && filled(s?.amp_contractreference)),
+        ck("Onboarding complete with reference", !!s?.amp_onboardingcomplete && filled(s?.amp_onboardingreference)),
       ];
     }
     case 4: return [
@@ -460,9 +462,10 @@ export async function completeStage(s: Session, ref: Ref, b: Bundle, seq: number
   if (checks.some((c) => !c.ok)) fail(STAGE_MESSAGES[seq]);
   const id = b.program.amp_programid;
   await closeAssignments(s, id, `s${seq}:`);
+  // As in the prototype, completing a stage closes every task still open on it.
   const open = (await list("assignment", { filter: `_amp_programid_value eq ${id} and amp_assignmentstatus eq ${C("assignmentstatus", "Open")}` }))
     .filter((a) => v(ref.stages.find((d) => d.amp_stagedefinitionid === lid(a, "stagedefinitionid")), "sequence") === seq);
-  if (open.length) fail(`Close the ${open.length} open assignment(s) for this stage first`);
+  await Promise.all(open.map((a) => update("assignment", a.amp_assignmentid, { amp_assignmentstatus: C("assignmentstatus", "Completed"), amp_completedon: nowIso() })));
 
   const row = b.stages.find((x) => x.seq === seq)!;
   const na = seq === 6 && b.rec.graduateoutcome?.amp_applicable === false;
@@ -489,12 +492,19 @@ export function assertCanQA(s: Session, b: Bundle) {
   if (choiceLabel("decision", b.program.amp_greenlightdecision) !== "Approved") fail("Greenlight must be approved before curriculum QA");
   if (!curriculumFieldsDone(b.rec.curriculum)) fail("Complete every curriculum field before QA");
 }
-export async function lockCurriculum(s: Session, b: Bundle) {
+/** The stage's last action completes it when every requirement is met (prototype behaviour). */
+export async function autoComplete(s: Session, ref: Ref, programId: string, seq: number) {
+  const fresh = await loadBundle(programId, ref);
+  if (stageStatus(fresh, seq) === "Active" && stageChecks(fresh, seq).every((c) => c.ok)) await completeStage(s, ref, fresh, seq);
+}
+
+export async function lockCurriculum(s: Session, ref: Ref, b: Bundle) {
   assertCanQA(s, b);
   const c = b.rec.curriculum!;
   if (!QA_FIELDS.every((f) => !!v(c, f))) fail("Complete all four academic QA checks");
   await update("curriculum", c.amp_curriculumid, { amp_qapassed: true, amp_locked: true, amp_releasedon: nowIso(), amp_recordstatus: C("recordstatus", "Ready for Manager") });
   await closeAssignments(s, b.program.amp_programid, "s2:");
+  await autoComplete(s, ref, b.program.amp_programid, 2);
 }
 
 // ---- Stage 4: launch, commercial, lanes, finance -------------------------
@@ -629,12 +639,13 @@ export async function completeDelivery(s: Session, b: Bundle) {
   await closeAssignments(s, b.program.amp_programid, "s5:delivery");
 }
 
-export async function completeAssessment(s: Session, b: Bundle) {
+export async function completeAssessment(s: Session, ref: Ref, b: Bundle) {
   assertDeliveryOpen(b);
   const e = assessmentErrors(b);
   if (e.length) fail(e[0]);
   await update("assessment", b.rec.assessment!.amp_assessmentid, { amp_recordstatus: C("recordstatus", "Completed") });
   await closeAssignments(s, b.program.amp_programid, "s5:assessment");
+  await autoComplete(s, ref, b.program.amp_programid, 5);
 }
 
 // ---- Incidents & improvement actions ---------------------------------------
@@ -658,9 +669,10 @@ export async function addImprovementAction(s: Session, ref: Ref, b: Bundle, name
   await createAssignment(ref, b.program.amp_programid, { stage: 7, action: `Improvement action: ${name}`, key: `act:${a.amp_improvementactionid}` });
 }
 
-export async function completeImprovementAction(s: Session, b: Bundle, a: Rec) {
+export async function completeImprovementAction(s: Session, ref: Ref, b: Bundle, a: Rec) {
   await update("improvementaction", a.amp_improvementactionid, { amp_actionstatus: C("actionstatus", "Done") });
   await closeAssignments(s, b.program.amp_programid, `act:${a.amp_improvementactionid}`);
+  await autoComplete(s, ref, b.program.amp_programid, 7);
 }
 
 export const isOverdue = (t: Rec) =>

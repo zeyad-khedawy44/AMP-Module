@@ -5,7 +5,12 @@ import { Empty, Loading, Meter, PageHeader, Section, Stat, StatusBadge, fmtDate,
 import { useTable } from "../lib/dv";
 import { programLabel } from "../lib/hooks";
 import { choiceLabel, lname, type Rec } from "../lib/model";
-import { isOverdue, today } from "../lib/workflow";
+import { decideGreenlight, decideLaunch, isOverdue, loadBundle, today } from "../lib/workflow";
+import { useRefData, useRefreshAll } from "../lib/hooks";
+import { useSession } from "../lib/session";
+import { useAction } from "../components/ui";
+import { PromptDialog } from "./StagePanels";
+import { useState } from "react";
 import { usePrograms } from "../lib/hooks";
 import { ofEntity } from "../lib/entity";
 
@@ -117,6 +122,7 @@ export function DashboardPage() {
           ]} />
         </Section>
       </div>
+      <ApprovalsPanel approvals={approvals} programs={P} />
       <Section title="Programs">
         <DataTable rows={active} rowKey={(p) => p.amp_programid} onRowClick={(p) => nav(`/programs/${p.amp_programid}`)} columns={[
           { key: "name", label: "Program", render: (p) => programLabel(p) },
@@ -127,5 +133,41 @@ export function DashboardPage() {
         ]} />
       </Section>
     </div>
+  );
+}
+
+// Decisions waiting on the Academy Manager, with the decision buttons on the dashboard (as in the prototype).
+function ApprovalsPanel({ approvals, programs }: { approvals: Rec[]; programs: Rec[] }) {
+  const nav = useNavigate();
+  const ses = useSession();
+  const { ref } = useRefData();
+  const refresh = useRefreshAll();
+  const { busy, run } = useAction();
+  const [ask, setAsk] = useState<{ a: Rec; kind: "Returned" | "No-Go" } | null>(null);
+  const prog = (a: Rec) => programs.find((p) => p.amp_programid === a._amp_programid_value);
+  const decide = (a: Rec, d: "Approved" | "Returned" | "Go" | "No-Go", reason = "") => ref && run(async () => {
+    const b = await loadBundle(a._amp_programid_value, ref);
+    if (d === "Approved" || d === "Returned") await decideGreenlight(ses, ref, b, d, reason);
+    else await decideLaunch(ses, ref, b, d, reason);
+    await refresh();
+  }, d === "Approved" ? "Greenlight approved" : d === "Go" ? "Go recorded — Commercial is open" : "Decision recorded");
+  return (
+    <Section title={`Open Approvals (${approvals.length})`}>
+      {approvals.length === 0 ? <Empty text="No decisions waiting." /> : approvals.map((a) => {
+        const k = String(a.amp_sourcetable);
+        return (
+          <div key={a.amp_assignmentid} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", justifyContent: "space-between", borderBottom: `1px solid ${tokens.colorNeutralStroke2}`, padding: "6px 0" }}>
+            <Text>{programLabel(prog(a))} · {a.amp_name}</Text>
+            <div style={{ display: "flex", gap: 6 }}>
+              <Button size="small" onClick={() => nav(`/programs/${a._amp_programid_value}`)}>Open</Button>
+              {k === "s1:greenlight" && <><Button size="small" appearance="primary" disabled={busy} onClick={() => decide(a, "Approved")}>Approve</Button><Button size="small" disabled={busy} onClick={() => setAsk({ a, kind: "Returned" })}>Return</Button></>}
+              {k === "s4:go" && <><Button size="small" appearance="primary" disabled={busy} onClick={() => decide(a, "Go")}>Go</Button><Button size="small" disabled={busy} onClick={() => setAsk({ a, kind: "No-Go" })}>No Go</Button></>}
+            </div>
+          </div>
+        );
+      })}
+      <PromptDialog open={!!ask} title={ask?.kind === "No-Go" ? "Record No-Go" : "Return the request"} label="Reason" confirm={ask?.kind === "No-Go" ? "Record No-Go" : "Return"} required
+        onClose={() => setAsk(null)} onSubmit={(t) => { if (ask) decide(ask.a, ask.kind, t); setAsk(null); }} />
+    </Section>
   );
 }
