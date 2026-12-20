@@ -5,6 +5,20 @@
  */
 
 export const dataSourcesInfo = {
+  "amp_masterprograms": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "amp_masterprogramid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "amp_financevalidations": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "amp_financevalidationid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
   "amp_documents": {
     "tableId": "",
     "version": "",

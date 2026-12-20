@@ -1,13 +1,17 @@
 // Academy lifecycle engine: program creation, stage gates, assignments, notifications.
 // Every rule and message here comes from the Academy WMS specification.
 import { create, list, update } from "./dv";
-import { bind, C, choiceLabel, lid, v, type Rec, type TableName } from "./model";
+import { requestLaunchSupport } from "./integrations/marketingStudio";
+import { bind, C, choiceLabel, lid, lname, v, type Rec, type TableName } from "./model";
 import type { Session } from "./session";
 
 export class RuleError extends Error {}
 const fail = (msg: string): never => { throw new RuleError(msg); };
 
-export interface Ref { stages: Rec[] }
+/** Stage definitions plus the Academy settings read from environment variables (TODO(BIZ) values). */
+export interface Ref { stages: Rec[]; settings?: AcademySettings }
+export interface AcademySettings { curriculumMinLength: number; masterEditors: string[] }
+export const DEFAULT_SETTINGS: AcademySettings = { curriculumMinLength: 0, masterEditors: [] };
 
 export const STAGE_TABLES: { table: TableName; label: string }[] = [
   { table: "curriculum", label: "Curriculum" },
@@ -25,10 +29,22 @@ export const STAGE_TABLES: { table: TableName; label: string }[] = [
 
 export const LANES = [
   { lane: "Instructors" },
-  { lane: "Logistics & Place" },
+  { lane: "Logistics & Place" }, // retired (R25): delivery mode and location are on the program; old rows are ignored
   { lane: "Attendees" },
   { lane: "Sponsorships" },
 ] as const;
+/** Lanes created for new programs. */
+const NEW_LANES = LANES.filter((l) => l.lane !== "Logistics & Place");
+
+// ---- Program kind (R3, R26) ----------------------------------------------
+/** Delivery Type = Fully Internal: company staff only, no marketing, studio, media buying or CRM (R4). */
+export const isInternal = (p?: Rec) => choiceLabel("route", p?.amp_route) === "Fully Internal";
+/** Sponsorship is only for workshops (R26): program type "Workshop". */
+export const isWorkshop = (p?: Rec) => /workshop/i.test(lname(p, "programtypeid"));
+/** Course-name comparison that ignores case, spaces and punctuation (R6). */
+export const normName = (x: unknown) => String(x ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+/** Studio and marketing assets chosen for the program (R5). */
+export const requiredAssets = (p?: Rec) => String(p?.amp_requiredassets ?? "").split(";").map((x) => x.trim()).filter(Boolean);
 
 // ---- small utils ---------------------------------------------------------
 const today = () => new Date().toISOString().slice(0, 10);
@@ -62,11 +78,16 @@ export interface Bundle {
   documents: Rec[];
   visits: Rec[];
   tasks: Rec[];
+  sponsorships: Rec[]; // R26
+  registrations: Rec[]; // R23
+  costLines: Rec[]; // R28
+  validations: Rec[]; // R27
+  settings: AcademySettings;
 }
 
 export async function loadBundle(programId: string, ref: Ref): Promise<Bundle> {
   const f = `_amp_programid_value eq ${programId}`;
-  const [programs, stages, lanes, sessions, incidents, actions, pis, assignments, documents, visits, tasks, ...stageRecs] = await Promise.all([
+  const [programs, stages, lanes, sessions, incidents, actions, pis, assignments, documents, visits, tasks, sponsorships, registrations, costLines, validations, ...stageRecs] = await Promise.all([
     list("program", { filter: `amp_programid eq ${programId}` }),
     list("programstage", { filter: f }),
     list("operationalactivity", { filter: f }),
@@ -78,6 +99,10 @@ export async function loadBundle(programId: string, ref: Ref): Promise<Bundle> {
     list("document", { filter: f, orderBy: ["createdon desc"] }),
     list("visit", { filter: f, orderBy: ["amp_visitdate desc"] }),
     list("task", { filter: f }),
+    list("sponsorship", { filter: f, orderBy: ["createdon asc"] }),
+    list("registration", { filter: f, orderBy: ["createdon desc"] }),
+    list("budgetline", { filter: f, orderBy: ["createdon asc"] }),
+    list("financevalidation", { filter: f }),
     ...STAGE_TABLES.map((s) => list(s.table, { filter: f })),
   ]);
   const rec: Bundle["rec"] = {};
@@ -86,11 +111,17 @@ export async function loadBundle(programId: string, ref: Ref): Promise<Bundle> {
   const sortedStages = stages.map((s) => ({ ...s, seq: seqOf(s) })).sort((a, b) => a.seq - b.seq);
   const laneOrder = LANES.map((l) => C("operationallane", l.lane));
   lanes.sort((a, b) => laneOrder.indexOf(a.amp_lane) - laneOrder.indexOf(b.amp_lane));
-  return { program: programs[0], stages: sortedStages, rec, lanes, sessions, incidents, actions, programInstructors: pis, assignments, documents, visits, tasks };
+  return { program: programs[0], stages: sortedStages, rec, lanes, sessions, incidents, actions, programInstructors: pis, assignments, documents, visits, tasks,
+    sponsorships, registrations, costLines, validations, settings: ref.settings ?? DEFAULT_SETTINGS };
 }
 
 export const stageStatus = (b: Bundle, seq: number) => choiceLabel("stagestatus", b.stages.find((s) => s.seq === seq)?.amp_stagestatus);
 export const stageDone = (b: Bundle, seq: number) => ["Completed", "N/A"].includes(stageStatus(b, seq));
+/** Academy stage prerequisites (R20): Curriculum (2) and Instructor (3) open together after the Greenlight and run in parallel;
+ *  Launch (4) needs both. Every other stage follows the one before it. */
+export const ACADEMY_PREREQ: Record<number, number[]> = { 1: [], 2: [1], 3: [1], 4: [2, 3], 5: [4], 6: [5], 7: [6], 8: [7] };
+export const prereqsOf = (seq: number) => ACADEMY_PREREQ[seq] ?? (seq > 1 ? [seq - 1] : []);
+export const missingPrereqs = (b: Bundle, seq: number) => prereqsOf(seq).filter((n) => !stageDone(b, n));
 export const activeSeq = (b: Bundle) => b.stages.find((s) => choiceLabel("stagestatus", s.amp_stagestatus) === "Active")?.seq ?? (b.stages.every((s) => ["Completed", "N/A"].includes(choiceLabel("stagestatus", s.amp_stagestatus))) ? 9 : 1);
 
 // ---- Assignments & notifications -----------------------------------------
@@ -152,14 +183,46 @@ export function validateProgramRequest(p: Rec): string[] {
   else if (p.amp_enddate < p.amp_startdate) e.push("Program end date cannot be before start date");
   if (!(num(p.amp_expectedattendees)! > 0)) e.push("Expected Attendees must be greater than zero.");
   if (!(num(p.amp_preliminarybudget)! > 0)) e.push("Preliminary Budget must be greater than zero.");
+  if (p.amp_country == null) e.push("Country is required.");
+  if (p.amp_route == null) e.push("Delivery Type is required.");
+  if (choiceLabel("activitytype", p.amp_activitytype) === "Old" && !filled(p._amp_masterprogramid_value ?? p["amp_masterprogramid@odata.bind"])) e.push("Select the existing course for an Old activity.");
   return e;
 }
 
-export async function createProgram(s: Session, ref: Ref, data: Rec): Promise<string> {
+/** Copy of the master program's fixed data into a new run's curriculum (R8). */
+const masterToCurriculum = (m?: Rec): Rec => !m ? {} : {
+  amp_competences: m.amp_competences ?? null, amp_learningoutcomes: m.amp_learningoutcomes ?? null, amp_structure: m.amp_structure ?? null,
+  amp_assessmentblueprint: m.amp_assessmentblueprint ?? null, amp_durationdetails: m.amp_duration ?? null, amp_curriculumreference: m.amp_curriculumreference ?? null,
+  amp_competenceslink: m.amp_competenceslink ?? null, amp_outcomeslink: m.amp_outcomeslink ?? null, amp_structurelink: m.amp_structurelink ?? null, amp_blueprintlink: m.amp_blueprintlink ?? null,
+  amp_topic: m.amp_name ? String(m.amp_name).slice(0, 300) : null,
+};
+
+/** The master program for a new run: the chosen one (Old), or a new one created from the name (New). Prevents a second spelling of the same course (R6, R7). */
+async function resolveMaster(data: Rec, masterId?: string): Promise<Rec> {
+  const masters = await list("masterprogram", { filter: "statecode eq 0" });
+  if (choiceLabel("activitytype", data.amp_activitytype) === "Old") {
+    const m = masters.find((x) => x.amp_masterprogramid === masterId);
+    if (!m) fail("Select the existing course for an Old activity.");
+    return m!;
+  }
+  const same = masters.find((x) => normName(x.amp_name) === normName(data.amp_name));
+  if (same) fail(`"${same.amp_name}" is already in the course list. Choose Activity Type = Old and select it, so the same course is not entered twice.`);
+  const pick = (k: string) => (data[`amp_${k}@odata.bind`] ? { [`amp_${k}@odata.bind`]: data[`amp_${k}@odata.bind`] } : {});
+  return create("masterprogram", { amp_name: String(data.amp_name).trim(), amp_objectives: data.amp_objective ?? null, ...pick("programtypeid"), ...pick("specialtyid") });
+}
+
+export async function createProgram(s: Session, ref: Ref, data: Rec, masterId?: string): Promise<string> {
+  if (!data.amp_activitytype) data = { ...data, amp_activitytype: C("activitytype", "New") };
+  if (choiceLabel("activitytype", data.amp_activitytype) === "Old" && masterId) data = { ...data, ...bind("masterprogramid", "masterprogram", masterId) };
   const errs = validateProgramRequest(data);
   if (errs.length) fail(errs[0]);
+  const master = await resolveMaster(data, masterId);
+  const runs = await list("program", { filter: `_amp_masterprogramid_value eq ${master.amp_masterprogramid}`, select: ["amp_programid"] });
   const program = await create("program", {
     ...data,
+    amp_name: master.amp_name,
+    ...bind("masterprogramid", "masterprogram", master.amp_masterprogramid),
+    amp_runnumber: runs.length + 1,
     amp_entity: C("entity", "Academy"),
     amp_programstatus: C("programstatus", "Planned"),
     amp_overallprogress: 0,
@@ -183,8 +246,9 @@ export async function createProgram(s: Session, ref: Ref, data: Rec): Promise<st
     ...bind("programid", "program", id),
     amp_recordstatus: C("recordstatus", "Draft"),
     ...(t.table === "graduateoutcome" ? { amp_applicable: true } : {}),
+    ...(t.table === "curriculum" ? masterToCurriculum(master) : {}),
   })));
-  await Promise.all(LANES.map((l) => create("operationalactivity", {
+  await Promise.all(NEW_LANES.map((l) => create("operationalactivity", {
     amp_name: `${code} · ${l.lane}`,
     ...bind("programid", "program", id),
     amp_lane: C("operationallane", l.lane),
@@ -196,6 +260,14 @@ export async function createProgram(s: Session, ref: Ref, data: Rec): Promise<st
 }
 
 // ---- Stage 1: Greenlight --------------------------------------------------
+/** Other runs of the same course whose dates overlap, or programs with the same name, for the approver's duplicate check (R11). */
+export function possibleDuplicates(p: Rec, all: Rec[]): Rec[] {
+  const mid = lid(p, "masterprogramid");
+  const overlap = (x: Rec) => !p.amp_startdate || !x.amp_startdate || (x.amp_startdate <= (p.amp_enddate ?? p.amp_startdate) && (x.amp_enddate ?? x.amp_startdate) >= p.amp_startdate);
+  return all.filter((x) => x.amp_programid !== p.amp_programid && choiceLabel("programstatus", x.amp_programstatus) !== "Cancelled"
+    && ((mid && lid(x, "masterprogramid") === mid) || normName(x.amp_name) === normName(p.amp_name)) && overlap(x));
+}
+
 export async function decideGreenlight(s: Session, ref: Ref, b: Bundle, decision: "Approved" | "Returned", reason?: string) {
   if (stageDone(b, 1)) fail("This lifecycle stage is already completed");
   if (decision === "Approved") {
@@ -205,10 +277,18 @@ export async function decideGreenlight(s: Session, ref: Ref, b: Bundle, decision
   await update("program", b.program.amp_programid, {
     amp_greenlightdecision: C("decision", decision),
     amp_greenlighton: nowIso(),
+    amp_greenlightcomment: reason || null, // optional on approval (R11), required when returned
     ...bind("greenlightbyid", "systemuser", s.userId),
   });
   await closeAssignments(s, b.program.amp_programid, "s1:greenlight");
-  if (decision === "Approved") await autoComplete(s, ref, b.program.amp_programid, 1); // prototype: Greenlight opens Curriculum
+  if (decision === "Approved") {
+    await autoComplete(s, ref, b.program.amp_programid, 1); // opens Curriculum and Instructor together (R20)
+    // R4, R5, R11: the studio / marketing request goes out on approval, never for an internal program.
+    if (!isInternal(b.program)) {
+      await requestLaunchSupport(b.program, requiredAssets(b.program));
+      await update("program", b.program.amp_programid, { amp_launchrequestedon: nowIso() });
+    }
+  }
   if (decision === "Returned") {
     const owner = lid(b.program, "programownerid");
     if (owner) await notifyUser(owner, "Program request returned", reason || "The Academy Manager returned the request for revision.", b.program.amp_programid, "Decision");
@@ -220,35 +300,106 @@ export async function decideGreenlight(s: Session, ref: Ref, b: Bundle, decision
 export interface Check { label: string; ok: boolean }
 const ck = (label: string, ok: boolean): Check => ({ label, ok: !!ok });
 
-export const CURRICULUM_FIELDS = ["outline", "topic", "competences", "duration", "learningoutcomes", "structure", "assessmentblueprint", "draftfile"];
-export const curriculumFieldsDone = (c?: Rec) => !!c && CURRICULUM_FIELDS.every((f) => filled(v(c, f)));
+export const CURRICULUM_FIELDS = ["outline", "topic", "competences", "durationdetails", "learningoutcomes", "structure", "assessmentblueprint", "draftfile"];
+const CURRICULUM_LABELS: Record<string, string> = { outline: "Outline", topic: "Topic", competences: "Competences", durationdetails: "Duration", learningoutcomes: "Learning Outcomes",
+  structure: "Program Structure", assessmentblueprint: "Assessment Blueprint", draftfile: "Curriculum Pack Reference" };
+/** Summaries marketing reads; each needs the configured minimum length (R14). */
+export const CURRICULUM_SUMMARIES = ["competences", "learningoutcomes", "structure", "assessmentblueprint"];
+const currVal = (c: Rec, f: string) => (f === "durationdetails" ? v(c, f) ?? v(c, "duration") : v(c, f)); // older records keep the short Duration
+export function curriculumMissing(c?: Rec, minLength = 0): string[] {
+  if (!c) return ["Curriculum record"];
+  const out = CURRICULUM_FIELDS.filter((f) => !filled(currVal(c, f))).map((f) => CURRICULUM_LABELS[f]);
+  if (minLength > 0) for (const f of CURRICULUM_SUMMARIES)
+    if (filled(v(c, f)) && String(v(c, f)).trim().length < minLength) out.push(`${CURRICULUM_LABELS[f]} summary of at least ${minLength} characters`);
+  return out;
+}
+export const curriculumFieldsDone = (c?: Rec, minLength = 0) => curriculumMissing(c, minLength).length === 0;
 export const QA_FIELDS = ["qadetails", "qaoutcomes", "qastructure", "qaassessment"];
 
-// Fields that must be filled before Go (same list as the Academy prototype, section 4A).
-export const LAUNCH_REQUIRED = ["month", "workshop", "specialtyid", "level", "targetaudience", "duration", "teachingmethod", "shootingstatus",
-  "supplementchange", "launchdate", "priority", "research", "marketingbrief", "referencelink"];
+// Launch plan fields agreed on 17 Dec 2026 (R21): launch date, capacity, min and max participants, budget (from the cost breakdown),
+// marketing brief and studio assets; price (R22). Internal programs need no price, revenue or marketing brief (R4).
+export const LAUNCH_REQUIRED = ["launchdate"];
+const LAUNCH_REQUIRED_EXTERNAL = ["marketingbrief"];
 const LAUNCH_LABELS: Record<string, string> = {
   month: "Launch Month", workshop: "Workshop", specialtyid: "Specialty", level: "Level", targetaudience: "Target Audience", duration: "Duration",
   teachingmethod: "Teaching Method", shootingstatus: "Instructor Shooting Status", supplementchange: "Supplement Change (enter None if there is none)",
   launchdate: "Launch Date", priority: "Priority", research: "Research", marketingbrief: "Marketing Brief", referencelink: "Reference Link",
 };
+
+// ---- Pricing and offline registrations (R22, R23) ----------------------------
+/** Discount % of a category, from the launch plan (TODO(BIZ): group minimum and discount per program). */
+export function discountPercent(b: Bundle, category?: string): number {
+  const l = b.rec.launchplan;
+  const k = category === "B2B" ? "discountb2b" : category === "B2C" ? "discountb2c" : category === "Internal" ? "discountinternal" : category === "Group" ? "groupdiscount" : "";
+  return k ? Number(v(l, k) ?? 0) || 0 : 0;
+}
+export function registrationAmounts(b: Bundle, category: string | undefined, paid: number) {
+  const price = Number(b.rec.launchplan?.amp_price ?? 0) || 0;
+  const discount = Math.round(price * discountPercent(b, category)) / 100;
+  const remaining = price - discount - paid;
+  const status = paid <= 0 ? (price - discount <= 0 ? "Complimentary" : "Unpaid") : remaining <= 0 ? "Paid" : "Partly paid";
+  return { price, discount, remaining, status };
+}
+const digits = (x: unknown) => String(x ?? "").replace(/\D/g, "").replace(/^0+/, "");
+/** Registrations of the program with the same email or phone (online CRM or offline). */
+export function duplicateRegistrations(b: Bundle, email?: string, phone?: string, exceptId?: string) {
+  const e = String(email ?? "").trim().toLowerCase(), p = digits(phone);
+  return b.registrations.filter((r) => r.amp_registrationid !== exceptId
+    && ((e && String(r.amp_email ?? "").trim().toLowerCase() === e) || (p.length >= 7 && digits(r.amp_phone) === p)));
+}
+export interface OfflineRegistration { name: string; email: string; phone?: string; category?: string; paid: number; receipt?: string }
+export async function saveOfflineRegistration(b: Bundle, x: OfflineRegistration, existing?: Rec) {
+  if (!filled(x.name)) fail("Participant name is required");
+  if (!filled(x.email)) fail("Email is required so the registration can be matched with online leads");
+  if (x.paid < 0) fail("Amount paid cannot be negative");
+  const dup = duplicateRegistrations(b, x.email, x.phone, existing?.amp_registrationid);
+  if (dup.length) fail(`${dup[0].amp_name} is already registered for this program (${choiceLabel("registrationsource", dup[0].amp_source) || "online"}) with the same email or phone. Update that registration instead of adding a duplicate.`);
+  if (x.paid > 0 && !filled(x.receipt)) fail("Attach the payment receipt (link to the file or screenshot)");
+  const a = registrationAmounts(b, x.category, x.paid);
+  const data: Rec = {
+    amp_name: x.name.trim(), amp_email: x.email.trim(), amp_phone: x.phone?.trim() || null, amp_receipt: x.receipt?.trim() || null,
+    amp_discountcategory: x.category ? C("discountcategory", x.category) : null,
+    amp_coursefee: a.price, amp_discountamount: a.discount, amp_amountdue: a.price - a.discount, amp_amountpaid: x.paid, amp_remaining: a.remaining,
+    amp_paymentstatus: C("registrationpaymentstatus", a.status),
+  };
+  if (existing) await update("registration", existing.amp_registrationid, data);
+  else await create("registration", { ...data, amp_source: C("registrationsource", "Offline / Operations"), ...bind("programid", "program", b.program.amp_programid) });
+}
 const lpNum = (l: Rec, f: string) => Number(v(l, f) ?? 0) || 0;
 /** What is still missing before the Academy Manager can record Go (saved values only). */
-export function launchPlanMissing(l?: Rec): string[] {
+export function launchPlanMissing(b: Bundle): string[] {
+  const l = b.rec.launchplan;
   if (!l) return ["Launch Planning record"];
-  const out = LAUNCH_REQUIRED.filter((f) => !filled(f.endsWith("id") ? lid(l, f) : v(l, f))).map((f) => LAUNCH_LABELS[f] ?? f);
-  if (lpNum(l, "price") <= 0) out.push("Price above 0");
-  if (lpNum(l, "minparticipants") <= 0) out.push("Min Participants above 0");
+  const internal = isInternal(b.program);
+  const out = [...LAUNCH_REQUIRED, ...(internal ? [] : LAUNCH_REQUIRED_EXTERNAL)].filter((f) => !filled(v(l, f))).map((f) => LAUNCH_LABELS[f] ?? f);
   if (lpNum(l, "capacity") <= 0) out.push("Capacity above 0");
-  else if (lpNum(l, "minparticipants") > lpNum(l, "capacity")) out.push("Min Participants not more than Capacity");
-  if (lpNum(l, "budget") <= 0) out.push("Budget above 0");
-  if (lpNum(l, "expectedrevenue") <= 0) out.push("Expected Revenue above 0");
-  if (!l.amp_scheduleconfirmed) out.push("Schedule Confirmed (tick it)");
-  if (!l.amp_studiorequested) out.push("Studio Requested (tick it)");
-  if (choiceLabel("studiostatus", l.amp_studiostatus) !== "Ready") out.push("Studio Status = Ready");
+  if (lpNum(l, "minparticipants") <= 0) out.push("Min Participants above 0");
+  if (lpNum(l, "maxparticipants") <= 0) out.push("Max Participants above 0");
+  if (lpNum(l, "maxparticipants") > 0 && lpNum(l, "minparticipants") > lpNum(l, "maxparticipants")) out.push("Min Participants not more than Max Participants");
+  if (lpNum(l, "capacity") > 0 && lpNum(l, "maxparticipants") > lpNum(l, "capacity")) out.push("Max Participants not more than Capacity");
+  if (costTotals(b).budget <= 0 && lpNum(l, "budget") <= 0) out.push("Budget breakdown (at least one cost line with a budget)");
+  if (!internal) {
+    if (lpNum(l, "price") <= 0) out.push("Price above 0");
+    if (lpNum(l, "expectedrevenue") <= 0) out.push("Expected Revenue above 0");
+  }
   return out;
 }
-export const launchPlanComplete = (l?: Rec) => launchPlanMissing(l).length === 0;
+export const launchPlanComplete = (b: Bundle) => launchPlanMissing(b).length === 0;
+
+// ---- Cost breakdown (R28) --------------------------------------------------
+export const lineVariance = (l: Rec) => (num(l.amp_actualamount) ?? 0) - (num(l.amp_budgetamount) ?? 0);
+export function costTotals(b: Bundle) {
+  const budget = b.costLines.reduce((t, l) => t + (num(l.amp_budgetamount) ?? 0), 0);
+  const actual = b.costLines.reduce((t, l) => t + (num(l.amp_actualamount) ?? 0), 0);
+  return { budget, actual, variance: actual - budget };
+}
+/** The launch plan budget is the sum of the cost breakdown while the plan is open. */
+export async function syncLaunchBudget(b: Bundle) {
+  const lp = b.rec.launchplan;
+  if (!lp || choiceLabel("godecision", lp.amp_managerdecision) === "Go") return;
+  const fresh = await list("budgetline", { filter: `_amp_programid_value eq ${b.program.amp_programid}`, select: ["amp_budgetamount"] });
+  await update("launchplan", lp.amp_launchplanid, { amp_budget: fresh.reduce((t, l) => t + (num(l.amp_budgetamount) ?? 0), 0) });
+}
 
 export const routeOf = (b: Bundle) => choiceLabel("route", b.program.amp_route) || "B2C";
 export function commercialErrors(b: Bundle): string[] {
@@ -256,12 +407,10 @@ export function commercialErrors(b: Bundle): string[] {
   const e: string[] = [];
   if (!c) return ["Commercial record missing"];
   const route = routeOf(b);
+  if (route === "Fully Internal") return e; // no commercial route for internal programs (R4)
   if (route === "B2C" || route === "Mixed") {
+    // Leads and registrations now come from the Marketing CRM (R21); the manual counters are no longer used.
     if (choiceLabel("activitystatus", c.amp_b2cstatus) !== "Completed") e.push("B2C route status must be Completed.");
-    const leads = num(c.amp_b2cleads) ?? 0, reg = num(c.amp_b2cregistered) ?? 0, paid = num(c.amp_b2cpaid) ?? 0, wait = num(c.amp_b2cwaitlist) ?? 0;
-    if (reg > leads) e.push("B2C registered participants cannot exceed leads.");
-    if (paid > reg) e.push("B2C paid participants cannot exceed registered participants.");
-    if (wait < 0) e.push("B2C waitlist cannot be negative.");
     if (!filled(c.amp_b2cfee)) e.push("B2C fee is required.");
   }
   if (route === "B2B" || route === "Mixed") {
@@ -276,21 +425,35 @@ export function commercialErrors(b: Bundle): string[] {
 
 // Data each lane needs before it can be completed (same as the Academy prototype, section 4C).
 export const LANE_REQUIRED: Record<string, string[]> = {
-  Instructors: ["agenda"],
-  "Logistics & Place": ["deliverymode", "materials"], // Academy has no venue: Delivery mode stands in for the prototype's Venue
+  Instructors: ["agenda"], // instructor data itself lives in People and stage 3 (R24)
   Attendees: ["attendeelist"],
-  Sponsorships: ["sponsorid"],
+  Sponsorships: [], // sponsors are a list (R26)
 };
 const LANE_LABELS: Record<string, string> = { agenda: "Agenda", deliverymode: "Delivery Mode", materials: "Materials", attendeelist: "Attendee List", sponsorid: "Sponsor" };
 export const laneName = (l: Rec) => choiceLabel("operationallane", l.amp_lane);
-export function laneMissing(l: Rec): string[] {
+/** Lanes that apply to the program: Logistics moved to the program (R25); Sponsorships only for workshops (R26). */
+export const activeLanes = (b: Bundle) => b.lanes.filter((l) => { const n = laneName(l); return n !== "Logistics & Place" && (n !== "Sponsorships" || isWorkshop(b.program)); });
+export const lanesAllDone = (b: Bundle) => activeLanes(b).length > 0 && activeLanes(b).every(laneDone);
+export const lanesApproved = (b: Bundle) => activeLanes(b).length > 0 && activeLanes(b).every((l) => !!l.amp_supervisorapproved);
+export const sponsorTotals = (b: Bundle) => ({
+  agreed: b.sponsorships.reduce((t, x) => t + (num(x.amp_amount) ?? 0), 0),
+  collected: b.sponsorships.reduce((t, x) => t + (num(x.amp_amountreceived) ?? 0), 0),
+});
+export function laneMissing(l: Rec, b?: Bundle): string[] {
   const name = laneName(l);
   const out = (LANE_REQUIRED[name] || []).filter((f) => !(f.endsWith("id") ? !!lid(l, f) : filled(v(l, f)))).map((f) => LANE_LABELS[f] ?? f);
   if (name === "Attendees" && !((num(l.amp_expectedcount) ?? 0) > 0)) out.push("Expected Count above 0");
-  if (name === "Sponsorships" && !((num(l.amp_amount) ?? 0) > 0)) out.push("Sponsorship Amount above 0");
+  if (name === "Sponsorships" && b && !b.sponsorships.some((x) => (num(x.amp_amount) ?? 0) > 0)) out.push("At least one sponsor with an agreed amount");
   return out;
 }
-export const laneDataOk = (l: Rec) => laneMissing(l).length === 0;
+export const laneDataOk = (l: Rec, b?: Bundle) => laneMissing(l, b).length === 0;
+/** Delivery mode and location are on the program (R25). */
+export function deliveryMissing(p: Rec): string[] {
+  const out: string[] = [];
+  if (p.amp_deliverymode == null) out.push("Delivery Mode");
+  if (p.amp_offsite && !filled(p.amp_locationdetails)) out.push("Location Details (the course is held outside our venues)");
+  return out;
+}
 /** Saving lane data or logging an interaction moves a lane to In Progress and raises its progress (prototype: 30% / 55%). */
 export function laneTouch(l: Rec, minProgress: number): Rec {
   const st = choiceLabel("activitystatus", l.amp_activitystatus);
@@ -364,32 +527,33 @@ export function stageChecks(b: Bundle, seq: number): Check[] {
   const r = b.rec;
   switch (seq) {
     case 1: return [
-      ck("Request complete (name, objective, demand evidence, dates, attendees, budget)", validateProgramRequest(b.program).length === 0),
+      ck("Request complete (course, country, delivery type, objective, demand evidence, dates, attendees, budget)", validateProgramRequest(b.program).length === 0),
       ck("Greenlight approved by the Academy Manager", choiceLabel("decision", b.program.amp_greenlightdecision) === "Approved"),
     ];
     case 2: return [
-      ck("Outline, topic, competences, duration, outcomes, structure, blueprint and pack recorded", curriculumFieldsDone(r.curriculum)),
+      ck("Outline, topic, competences, duration, outcomes, structure, blueprint and pack recorded", curriculumFieldsDone(r.curriculum, b.settings.curriculumMinLength)),
       ck("All four academic QA checks passed", !!r.curriculum && QA_FIELDS.every((f) => !!v(r.curriculum, f))),
-      ck("Curriculum locked and released", !!r.curriculum?.amp_locked),
+      ck("Quality approved and curriculum locked", !!r.curriculum?.amp_locked),
     ];
     case 3: {
       const s = r.instructorsetup;
+      const sel = selectedInstructors(b);
       return [
-        ck("Instructor selected", b.programInstructors.some((p) => choiceLabel("selectionstatus", p.amp_selectionstatus) === "Selected")),
+        ck("Instructor selected", sel.length > 0),
         ck("R/H, engagement, schedule, level, groups and source recorded",
           !!s && filled(s.amp_rateperhour) && s.amp_projectbased != null && filled(s.amp_workschedule) && filled(s.amp_level) && filled(s.amp_assignedgroups) && filled(s.amp_instructorsource)),
-        ck("Selected instructor evaluated", b.programInstructors.some((p) => choiceLabel("selectionstatus", p.amp_selectionstatus) === "Selected" && filled(p.amp_evaluation))),
-        ck("Agreed fee above 0 and approved", (num(s?.amp_agreedfee) ?? 0) > 0 && !!s?.amp_feeapproved),
-        ck("Contract signed with reference", !!s?.amp_contractsigned && filled(s?.amp_contractreference)),
+        ck("Selected instructor evaluated", sel.some((p) => filled(p.amp_evaluation))),
+        ck("Agreed fee above 0 and approved", ((num(s?.amp_agreedfee) ?? 0) > 0 || sel.some((p) => (num(p.amp_agreedfee) ?? 0) > 0)) && !!s?.amp_feeapproved),
+        ck("Contract signed with reference", !!s?.amp_contractsigned && (filled(s?.amp_contractreference) || sel.some((p) => filled(p.amp_contractreference)))),
         ck("Onboarding complete with reference", !!s?.amp_onboardingcomplete && filled(s?.amp_onboardingreference)),
       ];
     }
     case 4: return [
       ck("Launch plan approved (Go)", choiceLabel("godecision", r.launchplan?.amp_managerdecision) === "Go"),
-      ck("Commercial routes completed", choiceLabel("recordstatus", r.commercial?.amp_recordstatus) === "Completed"),
-      ck("Four operational lanes completed", b.lanes.length === 4 && b.lanes.every(laneDone)),
-      ck("Lanes approved by the Operations Supervisor", b.lanes.length === 4 && b.lanes.every((l) => !!l.amp_supervisorapproved)),
-      ck("Treasury settlements and PMB P&L closed", choiceLabel("recordstatus", r.finance?.amp_recordstatus) === "Completed"),
+      ck(isInternal(b.program) ? "Commercial not needed (internal program)" : "Commercial routes completed", choiceLabel("recordstatus", r.commercial?.amp_recordstatus) === "Completed"),
+      ck("Operational activities completed", lanesAllDone(b)),
+      ck("Operational activities approved by the Operations Supervisor", lanesApproved(b)),
+      ck("Function numbers validated and finance confirmed", choiceLabel("recordstatus", r.finance?.amp_recordstatus) === "Completed"),
     ];
     case 5: return [
       ck("Readiness decision Go / Conditional Go", ["Go", "Conditional Go"].includes(choiceLabel("readinessdecision", r.readiness?.amp_decision))),
@@ -423,9 +587,9 @@ export const stageProgress = (b: Bundle, seq: number) => {
 
 const STAGE_MESSAGES: Record<number, string> = {
   1: "Complete the request and obtain Greenlight approval first",
-  2: "Complete all curriculum fields, the four academic QA checks and lock the curriculum first",
+  2: "Complete all curriculum fields, the four academic QA checks and the quality approval first",
   3: "Complete instructor selection, R/H, engagement details, level, assigned groups, source, approved fee, contract and onboarding first",
-  4: "Complete the approved launch plan, commercial routes, four approved operational lanes and finance controls first",
+  4: "Complete the approved launch plan, commercial routes, approved operational activities and finance validation first",
   5: "Record the readiness decision, complete delivery and assessment first",
   6: "Graduate outcome counts are inconsistent or evidence is missing",
   7: "Complete the performance report, course review, and every improvement action first",
@@ -455,9 +619,11 @@ const STAGE_ASSIGNMENTS: Record<number, AssignmentSpec[]> = {
 
 const STATUS_AFTER: Record<number, string> = { 1: "Preparing", 4: "Ready", 5: "Delivered", 8: "Completed" };
 
+const stageWord = (b: Bundle, n: number) => { const row = b.stages.find((x) => x.seq === n); return `stage ${n}${row ? ` (${lname(row, "stagedefinitionid")})` : ""}`; };
 export async function completeStage(s: Session, ref: Ref, b: Bundle, seq: number) {
   if (stageDone(b, seq)) fail("This lifecycle stage is already completed");
-  if (seq > 1 && !stageDone(b, seq - 1)) fail("Complete the preceding lifecycle stage first");
+  const missing = missingPrereqs(b, seq);
+  if (missing.length) fail(`Complete ${missing.map((n) => stageWord(b, n)).join(" and ")} first`);
   const checks = stageChecks(b, seq);
   if (checks.some((c) => !c.ok)) fail(STAGE_MESSAGES[seq]);
   const id = b.program.amp_programid;
@@ -473,24 +639,38 @@ export async function completeStage(s: Session, ref: Ref, b: Bundle, seq: number
     amp_stagestatus: C("stagestatus", na ? "N/A" : "Completed"), amp_progress: 100, amp_completedon: nowIso(),
     ...bind("completedbyid", "systemuser", s.userId),
   });
-  const next = b.stages.find((x) => x.seq === seq + 1);
-  if (next) await update("programstage", next.amp_programstageid, { amp_stagestatus: C("stagestatus", "Active"), amp_activatedon: nowIso() });
-  const completed = b.stages.filter((x) => x.seq <= seq).length;
+  // Open every stage whose prerequisites are now all closed (stages 2 and 3 open together, R20).
+  const doneNow = new Set([...b.stages.filter((x) => stageDone(b, x.seq)).map((x) => x.seq), seq]);
+  const opening = b.stages.filter((x) => choiceLabel("stagestatus", x.amp_stagestatus) === "Upcoming" && x.seq !== seq && prereqsOf(x.seq).every((n) => doneNow.has(n)));
+  await Promise.all(opening.map((x) => update("programstage", x.amp_programstageid, { amp_stagestatus: C("stagestatus", "Active"), amp_activatedon: nowIso() })));
+  const stillActive = b.stages.filter((x) => x.seq !== seq && (choiceLabel("stagestatus", x.amp_stagestatus) === "Active" || opening.includes(x)));
+  const current = stillActive.sort((a, z) => a.seq - z.seq)[0];
   await update("program", id, {
-    amp_overallprogress: Math.round((completed / 8) * 100),
+    amp_overallprogress: Math.round((doneNow.size / 8) * 100),
     ...(STATUS_AFTER[seq] ? { amp_programstatus: C("programstatus", STATUS_AFTER[seq]) } : {}),
-    ...(next ? bind("currentstageid", "stagedefinition", lid(next, "stagedefinitionid")!) : {}),
+    ...(current ? bind("currentstageid", "stagedefinition", lid(current, "stagedefinitionid")!) : {}),
   });
   // mark the 1:1 record of the stage completed where relevant
   const recFor: Record<number, TableName[]> = { 2: ["curriculum"], 3: ["instructorsetup"], 4: ["launchplan"], 6: ["graduateoutcome"], 7: ["improvementreview"], 8: ["closure"] };
   await Promise.all((recFor[seq] || []).map((t) => b.rec[t] && update(t, b.rec[t]![`amp_${t}id`], { amp_recordstatus: C("recordstatus", "Completed") })));
-  for (const a of STAGE_ASSIGNMENTS[seq + 1] || []) await createAssignment(ref, id, a);
+  for (const x of opening) for (const a of STAGE_ASSIGNMENTS[x.seq] || []) await createAssignment(ref, id, a);
+}
+
+/** Programs started before stages 2 and 3 ran in parallel: open an Upcoming stage whose prerequisites are already closed. */
+export async function openStage(ref: Ref, b: Bundle, seq: number) {
+  const row = b.stages.find((x) => x.seq === seq);
+  if (!row || stageStatus(b, seq) !== "Upcoming") fail("This stage is not waiting to open");
+  const missing = missingPrereqs(b, seq);
+  if (missing.length) fail(`Complete ${missing.map((n) => stageWord(b, n)).join(" and ")} first`);
+  await update("programstage", row!.amp_programstageid, { amp_stagestatus: C("stagestatus", "Active"), amp_activatedon: nowIso() });
+  for (const a of STAGE_ASSIGNMENTS[seq] || []) await createAssignment(ref, b.program.amp_programid, a);
 }
 
 // ---- Stage 2: curriculum QA & lock ---------------------------------------
 export function assertCanQA(s: Session, b: Bundle) {
   if (choiceLabel("decision", b.program.amp_greenlightdecision) !== "Approved") fail("Greenlight must be approved before curriculum QA");
-  if (!curriculumFieldsDone(b.rec.curriculum)) fail("Complete every curriculum field before QA");
+  const miss = curriculumMissing(b.rec.curriculum, b.settings.curriculumMinLength);
+  if (miss.length) fail(`Complete every curriculum field before QA. Still needed: ${miss.join(", ")}`);
 }
 /** The stage's last action completes it when every requirement is met (prototype behaviour). */
 export async function autoComplete(s: Session, ref: Ref, programId: string, seq: number) {
@@ -502,21 +682,23 @@ export async function lockCurriculum(s: Session, ref: Ref, b: Bundle) {
   assertCanQA(s, b);
   const c = b.rec.curriculum!;
   if (!QA_FIELDS.every((f) => !!v(c, f))) fail("Complete all four academic QA checks");
-  await update("curriculum", c.amp_curriculumid, { amp_qapassed: true, amp_locked: true, amp_releasedon: nowIso(), amp_recordstatus: C("recordstatus", "Ready for Manager") });
+  // R15: record the quality approver and time; the curriculum is read-only from now on.
+  await update("curriculum", c.amp_curriculumid, { amp_qapassed: true, amp_locked: true, amp_releasedon: nowIso(), amp_qaapprovedon: nowIso(),
+    ...bind("qaapprovedbyid", "systemuser", s.userId), amp_recordstatus: C("recordstatus", "Ready for Manager") });
   await closeAssignments(s, b.program.amp_programid, "s2:");
   await autoComplete(s, ref, b.program.amp_programid, 2);
 }
 
 // ---- Stage 4: launch, commercial, lanes, finance -------------------------
 export async function submitLaunchPlan(s: Session, ref: Ref, b: Bundle) {
-  if (!launchPlanComplete(b.rec.launchplan)) fail(`Complete the Launch Planning record before Go. Still needed: ${launchPlanMissing(b.rec.launchplan).join(", ")}`);
+  if (!launchPlanComplete(b)) fail(`Complete the Launch Planning record before Go. Still needed: ${launchPlanMissing(b).join(", ")}`);
   await update("launchplan", b.rec.launchplan!.amp_launchplanid, { amp_recordstatus: C("recordstatus", "Ready for Manager") });
   await closeAssignments(s, b.program.amp_programid, "s4:launch");
   await createAssignment(ref, b.program.amp_programid, { stage: 4, action: "Decide Launch Planning Go / No-Go", key: "s4:go", dueDays: 3 });
 }
 
 export async function decideLaunch(s: Session, ref: Ref, b: Bundle, decision: "Go" | "No-Go", reason: string) {
-  if (decision === "Go" && !launchPlanComplete(b.rec.launchplan)) fail(`Complete the Launch Planning record before Go. Still needed: ${launchPlanMissing(b.rec.launchplan).join(", ")}`);
+  if (decision === "Go" && !launchPlanComplete(b)) fail(`Complete the Launch Planning record before Go. Still needed: ${launchPlanMissing(b).join(", ")}`);
   if (decision === "No-Go" && !filled(reason)) fail("Enter the No-Go reason before recording the decision");
   const lp = b.rec.launchplan!;
   await update("launchplan", lp.amp_launchplanid, {
@@ -526,7 +708,11 @@ export async function decideLaunch(s: Session, ref: Ref, b: Bundle, decision: "G
   });
   await closeAssignments(s, b.program.amp_programid, "s4:go");
   const id = b.program.amp_programid;
-  if (decision === "Go") {
+  if (decision === "Go" && isInternal(b.program)) {
+    // Internal programs skip marketing, studio and the commercial routes (R4): go straight to operations.
+    await update("commercial", b.rec.commercial!.amp_commercialid, { amp_recordstatus: C("recordstatus", "Completed") });
+    await openLanes(ref, b);
+  } else if (decision === "Go") {
     const route = routeOf(b);
     if (route !== "B2B") await createAssignment(ref, id, { stage: 4, action: "Run the B2C commercial route (leads, registrations, payments)", key: "s4:commercial:b2c" });
     if (route !== "B2C") await createAssignment(ref, id, { stage: 4, action: "Close the B2B opportunity (proposal, contract, value)", key: "s4:commercial:b2b" });
@@ -545,7 +731,11 @@ export async function completeCommercial(s: Session, ref: Ref, b: Bundle) {
   if (errs.length) fail(errs[0]);
   await update("commercial", b.rec.commercial!.amp_commercialid, { amp_recordstatus: C("recordstatus", "Completed") });
   await closeAssignments(s, b.program.amp_programid, "s4:commercial");
-  for (const l of b.lanes) {
+  await openLanes(ref, b);
+}
+
+async function openLanes(ref: Ref, b: Bundle) {
+  for (const l of activeLanes(b)) {
     await update("operationalactivity", l.amp_operationalactivityid, { amp_activitystatus: C("activitystatus", "In Progress") });
     await createAssignment(ref, b.program.amp_programid, { stage: 4, action: `Complete the ${laneName(l)} operational activity`, key: `s4:lane:${laneName(l)}`, activityId: l.amp_operationalactivityid });
   }
@@ -557,24 +747,100 @@ export function assertLaneOpen(b: Bundle) {
 
 export async function completeLane(s: Session, b: Bundle, l: Rec) {
   assertLaneOpen(b);
-  if (!laneDataOk(l) || laneVisits(b, l).length === 0 || laneOpenFollowups(b, l) > 0)
-    fail(`Complete the required activity data, record an interaction, and close follow-ups first${laneMissing(l).length ? ` (missing: ${laneMissing(l).join(", ")})` : ""}`);
+  if (!laneDataOk(l, b) || laneVisits(b, l).length === 0 || laneOpenFollowups(b, l) > 0)
+    fail(`Complete the required activity data, record an interaction, and close follow-ups first${laneMissing(l, b).length ? ` (missing: ${laneMissing(l, b).join(", ")})` : ""}`);
   await update("operationalactivity", l.amp_operationalactivityid, { amp_activitystatus: C("activitystatus", "Completed"), amp_progress: 100 });
   await closeAssignments(s, b.program.amp_programid, `s4:lane:${laneName(l)}`);
 }
 
 export async function approveLanes(s: Session, ref: Ref, b: Bundle) {
-  if (!(b.lanes.length === 4 && b.lanes.every(laneDone))) {
-    await Promise.all(b.lanes.map((l) => update("operationalactivity", l.amp_operationalactivityid, { amp_reviewstatus: C("opsreview", "Returned") })));
-    fail("Review returned: all four operational activities must be completed before supervisor approval");
+  const lanes = activeLanes(b);
+  const dm = deliveryMissing(b.program);
+  if (!lanesAllDone(b) || dm.length) {
+    await Promise.all(lanes.map((l) => update("operationalactivity", l.amp_operationalactivityid, { amp_reviewstatus: C("opsreview", "Returned") })));
+    fail(dm.length ? `Review returned: set the delivery and location first (${dm.join(", ")})` : "Review returned: every operational activity must be completed before supervisor approval");
   }
-  await Promise.all(b.lanes.map((l) => update("operationalactivity", l.amp_operationalactivityid, { amp_supervisorapproved: true, amp_reviewstatus: C("opsreview", "Approved") })));
-  await createAssignment(ref, b.program.amp_programid, { stage: 4, action: "Confirm sponsorship collection and settle instructor and vendor payments", key: "s4:finance:treasury" });
-  await createAssignment(ref, b.program.amp_programid, { stage: 4, action: "Record actual revenue and cost and close the P&L", key: "s4:finance:pmb" });
+  await Promise.all(lanes.map((l) => update("operationalactivity", l.amp_operationalactivityid, { amp_supervisorapproved: true, amp_reviewstatus: C("opsreview", "Approved") })));
+  await ensureValidations(b);
+  await createAssignment(ref, b.program.amp_programid, { stage: 4, action: "Validate each function's numbers (marketing, CRM, B2B, operations, instructor)", key: "s4:finance:validate" });
+  await createAssignment(ref, b.program.amp_programid, { stage: 4, action: "Confirm actual collections and costs and close the P&L", key: "s4:finance:pmb" });
 }
 
 export function assertFinanceOpen(b: Bundle) {
-  if (!(b.lanes.length === 4 && b.lanes.every((l) => !!l.amp_supervisorapproved))) fail("Operational activities must be approved by the supervisor before Finance begins.");
+  if (!lanesApproved(b)) fail("Operational activities must be approved by the supervisor before Finance begins.");
+}
+
+// ---- Finance validation per function (R27) -------------------------------------
+export const FUNCTIONS = ["Digital marketing", "CRM", "B2B sales", "Operations", "Instructor"] as const;
+export type FinanceFunction = (typeof FUNCTIONS)[number];
+/** Functions that do not apply to the program start as Not applicable. */
+export function functionApplies(b: Bundle, fn: FinanceFunction) {
+  const route = routeOf(b);
+  if (fn === "Digital marketing" || fn === "CRM") return route !== "Fully Internal" && route !== "B2B";
+  if (fn === "B2B sales") return route === "B2B" || route === "Mixed";
+  return true;
+}
+export const fnName = (r: Rec) => choiceLabel("financefunction", r.amp_function) as FinanceFunction;
+export async function ensureValidations(b: Bundle) {
+  const have = new Set((await list("financevalidation", { filter: `_amp_programid_value eq ${b.program.amp_programid}` })).map(fnName));
+  for (const fn of FUNCTIONS) if (!have.has(fn)) await create("financevalidation", {
+    amp_name: `${b.program.amp_programcode ?? ""} · ${fn}`, amp_function: C("financefunction", fn),
+    amp_validationstatus: C("validationstatus", functionApplies(b, fn) ? "Pending" : "Not applicable"),
+    ...bind("programid", "program", b.program.amp_programid),
+  });
+}
+export const selectedInstructors = (b: Bundle) => b.programInstructors.filter((p) => choiceLabel("selectionstatus", p.amp_selectionstatus) === "Selected");
+/** Numbers the app already holds for each function. Digital marketing and CRM come from the program's marketing columns,
+ *  which the Marketing CRM flow keeps up to date (TODO(DEV): live CRM feed). */
+export function functionFeed(b: Bundle, fn: FinanceFunction): Rec | null {
+  const p = b.program, c = b.rec.commercial;
+  const sum = (rows: Rec[], k: string) => rows.reduce((t, r) => t + (num(r[k]) ?? 0), 0);
+  const offline = b.registrations.filter((r) => choiceLabel("registrationsource", r.amp_source) !== "Marketing CRM");
+  const online = b.registrations.filter((r) => choiceLabel("registrationsource", r.amp_source) === "Marketing CRM");
+  switch (fn) {
+    case "Digital marketing": return { amp_spend: num(p.amp_marketingspend), amp_leads: num(p.amp_leadsactual), amp_bookings: num(p.amp_registrationsactual), amp_cost: num(p.amp_marketingspend) };
+    case "CRM": return { amp_leads: num(p.amp_leadsactual), amp_registrations: online.length || num(p.amp_registrationsactual), amp_revenue: sum(online, "amp_amountpaid") };
+    case "B2B sales": return { amp_bookings: num(c?.amp_b2bparticipants), amp_revenue: num(c?.amp_b2bvalue) };
+    case "Operations": return { amp_registrations: offline.length, amp_bookings: offline.length, amp_revenue: sum(offline, "amp_amountpaid") };
+    case "Instructor": {
+      const fees = selectedInstructors(b).reduce((t, x) => t + (num(x.amp_agreedfee) ?? 0), 0) || (num(b.rec.instructorsetup?.amp_agreedfee) ?? 0);
+      return { amp_cost: fees };
+    }
+  }
+  return null;
+}
+/** Refresh every row that Finance has not validated yet with the numbers from the app. */
+export async function refreshValidations(b: Bundle) {
+  await ensureValidations(b);
+  const rows = await list("financevalidation", { filter: `_amp_programid_value eq ${b.program.amp_programid}` });
+  for (const r of rows) {
+    if (choiceLabel("validationstatus", r.amp_validationstatus) === "Validated") continue;
+    const feed = functionFeed(b, fnName(r));
+    if (!feed) continue;
+    const changes = Object.fromEntries(Object.entries(feed).filter(([, x]) => x != null));
+    if (Object.keys(changes).length) await update("financevalidation", r.amp_financevalidationid, changes);
+  }
+}
+export async function validateFunction(s: Session, r: Rec, status: "Validated" | "Wrong" | "Not applicable" | "Pending", comment: string) {
+  if (status === "Wrong" && !filled(comment)) fail("Say what is wrong in the comment so the function can correct it");
+  await update("financevalidation", r.amp_financevalidationid, {
+    amp_validationstatus: C("validationstatus", status), amp_comment: comment || r.amp_comment || null,
+    amp_validatedon: nowIso(), ...bind("validatedbyid", "systemuser", s.userId),
+  });
+}
+export const validationRows = (b: Bundle) => FUNCTIONS.map((fn) => b.validations.find((r) => fnName(r) === fn)).filter(Boolean) as Rec[];
+export const validationsDone = (b: Bundle) => validationRows(b).length >= FUNCTIONS.length
+  && validationRows(b).every((r) => ["Validated", "Not applicable"].includes(choiceLabel("validationstatus", r.amp_validationstatus)));
+/** Program dashboard per function: revenue, volume, cost, profit. */
+export function functionDashboard(b: Bundle) {
+  const rows = validationRows(b).filter((r) => choiceLabel("validationstatus", r.amp_validationstatus) !== "Not applicable").map((r) => {
+    const revenue = num(r.amp_revenue) ?? 0, cost = num(r.amp_cost) ?? 0;
+    return { fn: fnName(r), status: choiceLabel("validationstatus", r.amp_validationstatus), revenue, volume: num(r.amp_bookings) ?? num(r.amp_registrations) ?? 0, cost, profit: revenue - cost };
+  });
+  const sponsorship = isWorkshop(b.program) ? sponsorTotals(b).collected : 0;
+  const revenue = rows.reduce((t, r) => t + r.revenue, 0) + sponsorship;
+  const cost = b.costLines.length ? costTotals(b).actual : rows.reduce((t, r) => t + r.cost, 0);
+  return { rows, sponsorship, revenue, cost, profit: revenue - cost };
 }
 
 export const financeNet = (f?: Rec) => (num(f?.amp_actualrevenue) ?? 0) + (num(f?.amp_sponsorshipamount) ?? 0) - (num(f?.amp_actualcost) ?? 0);
@@ -582,9 +848,12 @@ export const financeNet = (f?: Rec) => (num(f?.amp_actualrevenue) ?? 0) + (num(f
 export async function closeFinance(s: Session, ref: Ref, b: Bundle) {
   assertFinanceOpen(b);
   const f = b.rec.finance!;
-  if (!(f.amp_instructorpaid && f.amp_vendorpaid && filled(f.amp_paymentproof) && f.amp_pnlclosed))
+  if (!validationsDone(b)) fail("Finance must validate every function's numbers (or mark it Not applicable) first");
+  const instructorPaid = f.amp_instructorpaid || choiceLabel("instructorpaymentstatus", f.amp_instructorpaymentstatus) === "Paid";
+  if (!(instructorPaid && f.amp_vendorpaid && filled(f.amp_paymentproof) && f.amp_pnlclosed))
     fail("Complete Treasury settlements/evidence and close the PMB P&L first");
-  const done = { amp_recordstatus: C("recordstatus", "Completed") };
+  if (!f.amp_financeconfirmed) fail("Tick Finance Confirmation to confirm the actual collections and costs");
+  const done = { amp_recordstatus: C("recordstatus", "Completed"), ...bind("confirmedbyid", "systemuser", s.userId), amp_confirmedon: nowIso() };
   await update("finance", f.amp_financeid, done);
   await closeAssignments(s, b.program.amp_programid, "s4:finance");
   await completeStage(s, ref, { ...b, rec: { ...b.rec, finance: { ...f, ...done } } }, 4);
@@ -597,10 +866,9 @@ export function readinessFromEvidence(b: Bundle): Rec {
   return {
     amp_chkagenda: filled(lane("Instructors")?.amp_agenda) || docs("Agenda"),
     amp_chkinstructorcontract: !!b.rec.instructorsetup?.amp_contractsigned,
-    amp_chkvenue: lane("Logistics & Place")?.amp_deliverymode != null,
-    amp_chkmaterials: filled(lane("Logistics & Place")?.amp_materials),
+    amp_chkvenue: b.program.amp_deliverymode != null,
     amp_chkattendees: !!lane("Attendees") && laneDone(lane("Attendees")!),
-    amp_chksponsor: !!lane("Sponsorships") && laneDone(lane("Sponsorships")!),
+    amp_chksponsor: !isWorkshop(b.program) || (!!lane("Sponsorships") && laneDone(lane("Sponsorships")!)), // sponsorship applies to workshops only
     amp_chkfinance: choiceLabel("recordstatus", b.rec.finance?.amp_recordstatus) === "Completed",
   };
 }
@@ -673,6 +941,89 @@ export async function completeImprovementAction(s: Session, ref: Ref, b: Bundle,
   await update("improvementaction", a.amp_improvementactionid, { amp_actionstatus: C("actionstatus", "Done") });
   await closeAssignments(s, b.program.amp_programid, `act:${a.amp_improvementactionid}`);
   await autoComplete(s, ref, b.program.amp_programid, 7);
+}
+
+// ---- Master programs and "Run similar" (R8–R10) -------------------------------
+/** Who may edit master program data (setting amp_MasterProgramEditors; empty = anyone Dataverse lets write). */
+export const canEditMasters = (s: Session, settings: AcademySettings) =>
+  settings.masterEditors.length === 0 || settings.masterEditors.includes(String(s.upn ?? "").toLowerCase());
+
+const LOOKUP_TARGET: Record<string, TableName> = { locationid: "venue", curriculumownerid: "masterdata", personid: "person" };
+const USER_LOOKUPS = new Set(["curriculumownerid", "internalinstructorid"]);
+function copyFields(src: Rec | undefined, fields: string[]): Rec {
+  const out: Rec = {};
+  if (!src) return out;
+  for (const f of fields) {
+    if (f.endsWith("id")) {
+      const id = lid(src, f);
+      if (id) Object.assign(out, bind(f, USER_LOOKUPS.has(f) ? "systemuser" : (LOOKUP_TARGET[f] ?? "masterdata"), id));
+    } else if (src[`amp_${f}`] != null) out[`amp_${f}`] = src[`amp_${f}`];
+  }
+  return out;
+}
+const COPY_PROGRAM = ["programtypeid", "route", "specialtyid", "regionid", "country", "city", "expectedattendees", "preliminarybudget", "priority", "objective",
+  "demandevidence", "targetsegment", "marketresearchlink", "includesinternal", "requiredassets", "deliverymode", "offsite", "locationid", "locationdetails",
+  "hasaccreditation", "accreditationfees"];
+const COPY_CURRICULUM = ["curriculumownerid", "outline", "topic", "competences", "duration", "durationdetails", "learningoutcomes", "structure", "assessmentblueprint",
+  "draftfile", "version", "curriculumreference", "competenceslink", "outcomeslink", "structurelink", "blueprintlink"];
+const COPY_SETUP = ["rateperhour", "projectbased", "workschedule", "level", "assignedgroups", "instructorsource", "agreedfee"];
+const COPY_LAUNCH = ["workshop", "specialtyid", "level", "targetaudience", "duration", "teachingmethod", "handson", "shootingstatus", "supplementchange", "price",
+  "priority", "research", "referencelink", "minparticipants", "maxparticipants", "capacity", "budget", "expectedrevenue", "marginstatus", "marketingbrief",
+  "discountb2b", "discountb2c", "discountinternal", "groupminimum", "groupdiscount", "comment"];
+
+/** New run copying the process and data of an earlier run (R10). Approvals and quality steps start pending, nothing counts as done,
+ *  and instructor activities (calls, meetings) are not copied, so nobody is credited for work done on the earlier run. */
+export async function runSimilar(s: Session, ref: Ref, src: Bundle, dates: { start: string; end: string }): Promise<string> {
+  if (!filled(dates.start) || !filled(dates.end)) fail("Enter the new run's start and end dates");
+  if (dates.end < dates.start) fail("Program end date cannot be before start date");
+  let masterId = lid(src.program, "masterprogramid");
+  if (!masterId) {
+    // Program created before master programs existed: register its course once, from its own data.
+    const masters = await list("masterprogram", { filter: "statecode eq 0" });
+    const same = masters.find((x) => normName(x.amp_name) === normName(src.program.amp_name));
+    const c = src.rec.curriculum;
+    masterId = same?.amp_masterprogramid ?? (await create("masterprogram", {
+      amp_name: String(src.program.amp_name).trim(), amp_objectives: src.program.amp_objective ?? null,
+      amp_competences: c?.amp_competences ?? null, amp_learningoutcomes: c?.amp_learningoutcomes ?? null, amp_structure: c?.amp_structure ?? null,
+      amp_assessmentblueprint: c?.amp_assessmentblueprint ?? null, amp_duration: c?.amp_durationdetails ?? c?.amp_duration ?? null,
+      ...copyFields(src.program, ["programtypeid", "specialtyid"]),
+    })).amp_masterprogramid;
+    await update("program", src.program.amp_programid, { ...bind("masterprogramid", "masterprogram", masterId!), amp_activitytype: C("activitytype", "New"), amp_runnumber: 1 });
+  }
+  const id = await createProgram(s, ref, {
+    ...copyFields(src.program, COPY_PROGRAM), amp_activitytype: C("activitytype", "Old"), amp_startdate: dates.start, amp_enddate: dates.end,
+  }, masterId);
+  const fresh = await loadBundle(id, ref);
+  // The run's own curriculum (it may differ from the master), not yet quality-approved or locked.
+  if (fresh.rec.curriculum) await update("curriculum", fresh.rec.curriculum.amp_curriculumid, copyFields(src.rec.curriculum, COPY_CURRICULUM));
+  if (fresh.rec.instructorsetup) await update("instructorsetup", fresh.rec.instructorsetup.amp_instructorsetupid, { ...copyFields(src.rec.instructorsetup, COPY_SETUP), amp_feeapproved: false, amp_contractsigned: false, amp_onboardingcomplete: false });
+  if (fresh.rec.launchplan) await update("launchplan", fresh.rec.launchplan.amp_launchplanid, copyFields(src.rec.launchplan, COPY_LAUNCH));
+  for (const p of src.programInstructors) {
+    if (!lid(p, "personid")) continue;
+    await create("programinstructor", {
+      amp_name: `${fresh.program.amp_programcode ?? ""} · ${lname(p, "personid")}`, amp_selectionstatus: C("selectionstatus", "Shortlisted"),
+      ...bind("programid", "program", id), ...bind("personid", "person", lid(p, "personid")!),
+      ...(lid(p, "internalinstructorid") ? bind("internalinstructorid", "systemuser", lid(p, "internalinstructorid")!) : {}),
+      amp_quotedfee: p.amp_quotedfee ?? null,
+    });
+  }
+  for (const l of src.costLines) {
+    await create("budgetline", { amp_name: l.amp_name, amp_budgetamount: l.amp_budgetamount ?? null, ...bind("programid", "program", id),
+      ...(lid(l, "costcategoryid") ? bind("costcategoryid", "masterdata", lid(l, "costcategoryid")!) : {}) });
+  }
+  return id;
+}
+
+/** Edit the master's fixed data; runs keep their own copies (R9). */
+export async function saveMasterProgram(s: Session, settings: AcademySettings, id: string | undefined, data: Rec) {
+  if (!canEditMasters(s, settings)) fail("Only the people named in the Master program editors setting can change master program data");
+  if (!filled(data.amp_name ?? (id ? "x" : ""))) fail("Course Name is required");
+  if (data.amp_name != null) {
+    const masters = await list("masterprogram", { filter: "statecode eq 0", select: ["amp_masterprogramid", "amp_name"] });
+    const same = masters.find((x) => x.amp_masterprogramid !== id && normName(x.amp_name) === normName(data.amp_name));
+    if (same) fail(`"${same.amp_name}" is already in the course list`);
+  }
+  return id ? update("masterprogram", id, data) : create("masterprogram", data);
 }
 
 export const isOverdue = (t: Rec) =>

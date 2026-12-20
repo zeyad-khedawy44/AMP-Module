@@ -16,17 +16,19 @@ export const CPOS = {
 export interface ConfStageSeed {
   seq: number; name: string; short: string; purpose: string; owners: string; requirement: string;
   prerequisites: number[]; rule: string; optional?: boolean; ongoing?: boolean;
+  /** Stays editable after it is completed (Speakers, Program and Workshops run side by side, R5/R7). */
+  editableAfterComplete?: boolean;
 }
 /** The 12-step conference flow + proposed step 13 (TODO(BIZ) confirm). Gate mode: Prerequisites. */
 export const CONF_STAGES: ConfStageSeed[] = [
-  { seq: 1, name: "Board (potential client)", short: "Board", purpose: "Work the partner until they say Yes; the conference is created from that Yes.",
-    owners: `${CPOS.PART} / ${CPOS.CM}`, requirement: "Conference created from a partner's Yes; signed partner contract uploaded", prerequisites: [], rule: "conf.board" },
-  { seq: 2, name: "Speakers", short: "Speakers", purpose: "Invite speakers and board members until each says Yes or No.",
-    owners: CPOS.SCI, requirement: "At least one speaker confirmed and none still pending", prerequisites: [1], rule: "conf.speakers" },
-  { seq: 3, name: "Program", short: "Program", purpose: "Build the detailed agenda: day, time, session, type, hall, speaker.",
-    owners: CPOS.SCI, requirement: "At least one session in the agenda", prerequisites: [2], rule: "conf.program" },
-  { seq: 4, name: "Workshops", short: "Workshops", purpose: "Define the workshops, each with its own speakers, fee, capacity, costs and result.",
-    owners: CPOS.SCI, requirement: "Workshop list defined, or marked 'no workshops'", prerequisites: [3], rule: "conf.workshops", optional: true },
+  { seq: 1, name: "Board (potential client)", short: "Board", purpose: "Work the partner until they say Yes; the conference is created from that Yes with the primary board member (the person the contract is made with). Secondary board members are added here afterwards.",
+    owners: `${CPOS.PART} / ${CPOS.CM}`, requirement: "Conference created from a partner's Yes with a primary board member; signed partner contract uploaded", prerequisites: [], rule: "conf.board" },
+  { seq: 2, name: "Speakers", short: "Speakers", purpose: "Invite speakers from People (or add a new one) until each says Yes or No. Runs side by side with Program and Workshops.",
+    owners: CPOS.SCI, requirement: "At least one speaker confirmed and none still pending", prerequisites: [1], rule: "conf.speakers", editableAfterComplete: true },
+  { seq: 3, name: "Program", short: "Program", purpose: "Build the detailed agenda: day, time, session, type, hall, speaker. Runs side by side with Speakers, so marketing can start from the topics already set.",
+    owners: CPOS.SCI, requirement: "At least one session in the agenda", prerequisites: [1], rule: "conf.program", editableAfterComplete: true },
+  { seq: 4, name: "Workshops", short: "Workshops", purpose: "Optional. Define the workshops, each with its own speakers, program, place, target capacity, topics and selling points, or close the stage as 'No workshop needed'.",
+    owners: CPOS.SCI, requirement: "Workshop list defined, or 'No workshop needed'", prerequisites: [1], rule: "conf.workshops", optional: true, editableAfterComplete: true },
   { seq: 5, name: "Accreditation", short: "Accreditation", purpose: "Obtain the CME accreditation (manual entry, no integration).",
     owners: CPOS.SCI, requirement: "Accreditation permit status = Obtained", prerequisites: [2], rule: "conf.accreditation" },
   { seq: 6, name: "Sponsors", short: "Sponsors", purpose: "Contact every sponsor until Confirmed (with amount) or Declined.",
@@ -68,8 +70,27 @@ export const CONF_MASTER_DATA: Record<string, string[]> = {
   "Room Types": ["Single", "Double", "Suite"],
   "Transport Types": ["Flight", "Ground transport"],
   "Accrediting Bodies": ["Accrediting body (to confirm)"],
+  "Accreditation Types": ["CME", "CPD"], // R8 placeholders — TODO(BIZ) D1
   "Licensing Bodies": ["Licensing authority (to confirm)"],
   "Sponsor Package Templates": ["Platinum", "Gold", "Silver"],
+};
+
+/** Default document types offered on each conference stage (R6). The stage definition's "Allowed Document Types"
+ *  (set in Master data → Document types per stage) replaces the default. TODO(BIZ) D1: confirm the lists. */
+export const STAGE_DOC_TYPES: Record<number, string[]> = {
+  1: ["Partner contract", "Board agreement", "Other"],
+  2: ["Speaker contract", "Speaker CV", "Other"],
+  3: ["Agenda", "Other"],
+  4: ["Workshop materials", "Agenda", "Other"],
+  5: ["Accreditation documents", "Accreditation certificate", "Invoice", "Payment receipt", "Other"],
+  6: ["Sponsor contract", "Sponsorship confirmation", "Invoice", "Payment receipt", "Other"],
+  7: ["Badge template", "Certificate template", "Attendance List", "Other"],
+  8: ["Vendor contract", "Quotation", "Other"],
+  9: ["Licence", "Invoice", "Payment receipt", "Other"],
+  10: ["Quotation", "Purchase order", "Invoice", "Other"],
+  11: ["Floor plan", "Other"],
+  12: ["Marketing Brief", "Other"],
+  13: ["Closing report", "Invoice", "Payment receipt", "Other"],
 };
 
 /** Cost categories whose lines are production items (stage 10). TODO(BIZ): confirm. */

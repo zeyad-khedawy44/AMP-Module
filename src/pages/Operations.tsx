@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { Empty, ErrorNote, Loading, PageHeader, Section, StatusBadge, useStyles } from "../components/ui";
 import { programLabel, useBundle, useRefData } from "../lib/hooks";
 import { choiceLabel } from "../lib/model";
-import { stageStatus } from "../lib/workflow";
+import { activeLanes, stageStatus } from "../lib/workflow";
 import { LanePanel } from "./StagePanels";
 import { usePrograms } from "../lib/hooks";
 
@@ -20,7 +20,7 @@ export function OperationsPage() {
 
   return (
     <div className={st.page}>
-      <PageHeader title="Operations" subtitle="The four operational lanes for a program: Instructors, Logistics & Place, Attendees, Sponsorships." />
+      <PageHeader title="Operations" subtitle="Operational activities for a program: Instructors, Attendees, and Sponsorships for workshops. Delivery mode and location are on the program." />
       <div className={st.row}>
         <Dropdown placeholder="Select a program" value={programLabel(program)} onOptionSelect={(_, d) => setPid(d.optionValue)} style={{ minWidth: 320 }}>
           {programs.map((p) => <Option key={p.amp_programid} value={p.amp_programid} text={programLabel(p)}>{programLabel(p)}</Option>)}
@@ -33,7 +33,7 @@ export function OperationsPage() {
           {choiceLabel("recordstatus", b.rec.commercial?.amp_recordstatus) !== "Completed" && (
             <Text>Operational activities open after Commercial is completed in Stage 4. Lanes are shown read-only until then.</Text>
           )}
-          {b.lanes.map((l) => <LanePanel key={l.amp_operationalactivityid} b={b} ref={ref} lane={l} />)}
+          {activeLanes(b).map((l) => <LanePanel key={l.amp_operationalactivityid} b={b} ref={ref} lane={l} />)}
         </Section>
       )}
     </div>

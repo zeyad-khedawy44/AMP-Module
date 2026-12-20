@@ -9,7 +9,13 @@ export interface TableDef { name: string; display: string; plural: string; desc:
 // Lookup targets: "@x" = custom table (prefix added), otherwise a standard table.
 
 export const choices: Record<string, string[]> = {
-  route: ["B2C", "B2B", "Mixed"],
+  route: ["B2C", "B2B", "Mixed", "Fully Internal"], // label "Delivery Type" (R3); Fully Internal = company staff only
+  activitytype: ["New", "Old"], // R7: new course or a new run of an existing one
+  discountcategory: ["B2B", "B2C", "Group", "Internal"], // R22
+  financefunction: ["Digital marketing", "CRM", "B2B sales", "Operations", "Instructor"], // R27
+  validationstatus: ["Pending", "Validated", "Wrong", "Not applicable"], // R27
+  instructorpaymentstatus: ["Not started", "Sheet sent to Finance", "Bank matched", "Finance reviewed", "Approved to pay", "Paid"], // R27 TODO(BIZ): confirm with Eng. Saif / Ahmed
+  contractstatus: ["Draft", "Submitted for approval", "Approved", "Sent to instructor", "Signed"], // R19 TODO(BIZ): confirm the approval chain
   programstatus: ["Planned", "Preparing", "Ready", "On Hold", "Delivered", "Completed", "Cancelled", "Postponed"],
   stagestatus: ["Upcoming", "Active", "Completed", "N/A"],
   recordstatus: ["Draft", "Submitted", "Ready for Manager", "Completed", "Returned"],
@@ -32,7 +38,9 @@ export const choices: Record<string, string[]> = {
   assignmentstatus: ["Open", "Completed", "Returned", "Cancelled"],
   documenttype: ["Curriculum", "Curriculum QA", "Instructor Evaluation", "Instructor Contract", "Instructor Onboarding", "Agenda", "Marketing Brief", "Proposal", "Signed Contract", "Attendance List", "Delivery Evidence", "Results", "Certificates", "Payment Evidence", "Performance Report", "Recruitment Evidence", "Other",
     // Conference (CLAUDE.md §6.7) — appended so existing values keep their numbers
-    "Partner contract", "Sponsor contract", "Vendor contract", "Quotation", "Invoice", "Purchase order", "Payment receipt", "Accreditation certificate", "Licence", "Badge template", "Certificate template", "Floor plan", "Closing report"],
+    "Partner contract", "Sponsor contract", "Vendor contract", "Quotation", "Invoice", "Purchase order", "Payment receipt", "Accreditation certificate", "Licence", "Badge template", "Certificate template", "Floor plan", "Closing report",
+    // Conference review (Recording 1, R6) — TODO(BIZ) D1: confirm the document types per stage
+    "Board agreement", "Speaker contract", "Speaker CV", "Workshop materials", "Accreditation documents", "Sponsorship confirmation"],
   incidentcategory: ["Instructor", "Venue", "Materials", "Attendee", "Technology", "Safety", "Other"],
   severity: ["Low", "Medium", "High", "Critical"],
   visitstatus: ["Upcoming", "In Progress", "Completed", "Cancelled"],
@@ -47,7 +55,9 @@ export const choices: Record<string, string[]> = {
     "Board", "Conferences", "Registration & Attendance", "Scanner", "Budget & Costs"],
   theme: ["Terracotta", "Ocean", "Forest", "Plum", "Midnight", "Sandstone", "Rose"],
   masterdatacategory: ["Program Types", "Specialties", "Regions", "Venues", "Materials", "Sponsors", "Instructors", "Attendee Subtypes", "Payment Methods", "Visit Types",
-    "Partner Types", "Session Types", "Cost Categories", "Product Types", "Attendee Categories", "Room Types", "Transport Types", "Accrediting Bodies", "Licensing Bodies", "Sponsor Package Templates"],
+    "Partner Types", "Session Types", "Cost Categories", "Product Types", "Attendee Categories", "Room Types", "Transport Types", "Accrediting Bodies", "Licensing Bodies", "Sponsor Package Templates",
+    "Studio & Marketing Assets", // R5
+    "Accreditation Types"], // Conference R8: add or disable, never delete
   // Small lists the document gives inline; made global for consistency
   tasktype: ["Personal", "Assignment"],
   selectionstatus: ["Shortlisted", "Evaluated", "Selected", "Rejected"],
@@ -64,19 +74,20 @@ export const choices: Record<string, string[]> = {
   clienttype: ["Acquisition", "Retention"], // Board: new client to win vs existing client to keep
   certificaterule: ["Survey only", "Survey + entry scan"],
   facultyrole: ["Instructor", "Speaker", "Chair", "Moderator", "Panelist", "Board member"],
-  confirmationstatus: ["Invited", "In discussion", "Confirmed", "Declined"],
+  confirmationstatus: ["Invited", "In discussion", "Confirmed", "Declined", "Removed"], // Removed: taken off the conference with a reason (R4)
+  financecheck: ["Pending", "Completed", "Returned"], // Conference R12: Finance validation of confirmed sponsorship money
   activityoutcome: ["Follow-up", "Yes", "No"],
   // People and venues (decision 2026-12-16): one person table for everyone, typed; one venue table for venues and hotels
   // Guests and the organising team are not people master data: they are entered per conference (amp_guest, decision 2026-12-16)
   persontype: ["Instructor", "Speaker", "Board member", "Chair / Moderator", "Partner", "Doctor", "Sponsor", "Vendor", "Venue contact"],
-  venuetype: ["Venue", "Hotel", "Hotel and venue"],
+  venuetype: ["Venue", "Hotel", "Hotel and venue", "Training location"], // Training location = Academy Locations master (R25)
   permittype: ["Accreditation", "Licence"],
   permitstatus: ["Not started", "Submitted", "Paid", "Obtained", "Rejected"], // TODO(BIZ) F6/F7: confirm the status chain
   sponsorshipsource: ["Earlier events", "New"],
   sponsorshipstatus: ["Not contacted", "In discussion", "Confirmed", "Declined"],
   venueoptionstatus: ["Considering", "Yes from contact", "Agreed", "Rejected"],
   combinedrule: ["Add fees", "Bundle price"], // TODO(BIZ): combined conference + workshop pricing
-  registrationsource: ["Marketing CRM", "Manual entry", "Upload", "Walk-in"],
+  registrationsource: ["Marketing CRM", "Manual entry", "Upload", "Walk-in", "Offline / Operations"], // Marketing CRM = online (R23)
   registrationpaymentstatus: ["Unpaid", "Partly paid", "Paid", "Refunded", "Complimentary"],
   surveystatus: ["Not sent", "Sent", "Completed"],
   itemtype: ["Conference", "Workshop"],
@@ -92,7 +103,7 @@ export const choices: Record<string, string[]> = {
 };
 
 export const choiceDisplay: Record<string, string> = {
-  route: "Route", programstatus: "Program Status", stagestatus: "Stage Status", recordstatus: "Record Status",
+  route: "Delivery Type", programstatus: "Program Status", stagestatus: "Stage Status", recordstatus: "Record Status",
   priority: "Priority", decision: "Greenlight Decision", godecision: "Go / No-Go Decision", readinessdecision: "Readiness Decision",
   activitystatus: "Activity Status", operationallane: "Operational Lane", opportunitystage: "Opportunity Stage",
   marginstatus: "Margin Status", studiostatus: "Studio Status", shootingstatus: "Instructor Shooting Status", opsreview: "Supervisor Review Status", taskstatus: "Task Status", taskproject: "Task Project",
@@ -110,6 +121,8 @@ export const choiceDisplay: Record<string, string> = {
   scanpoint: "Scan Point", scanresult: "Scan Result", linestatus: "Budget Line Status", linepaymentstatus: "Budget Line Payment Status",
   paymentdirection: "Payment Direction", paymenttype: "Payment Type", paymentrecordstatus: "Payment Status", guestrole: "Guest Role",
   ticketstatus: "Ticket Status", deliverymode: "Delivery Mode",
+  activitytype: "Activity Type", discountcategory: "Discount Category", financefunction: "Finance Function", validationstatus: "Validation Status",
+  instructorpaymentstatus: "Instructor Payment Status", contractstatus: "Contract Status", financecheck: "Finance Check",
 };
 
 const R: ColOpts = { req: true };
@@ -126,7 +139,7 @@ export const tables: TableDef[] = [
     cols: [
       ["programcode", "Program Code", "auto", { format: "PRG-{SEQNUM:4}" }],
       ["programtypeid", "Program Type", "lookup", { target: "@masterdata" }],
-      ["route", "Route", "choice", { set: "route" }],
+      ["route", "Delivery Type", "choice", { set: "route" }],
       ["specialtyid", "Specialty", "lookup", { target: "@masterdata" }],
       ["regionid", "Region", "lookup", { target: "@masterdata" }],
       ["startdate", "Start Date", "date", R],
@@ -182,6 +195,27 @@ export const tables: TableDef[] = [
       ["registrationsactual", "Marketing Registrations to Date", "int", { min: 0 }],
       ["unlinkedleads", "Unlinked Leads", "int", { min: 0 }],
       ["marketingactualson", "Marketing Actuals Updated On", "date"],
+      // ---- Academy requirement changes (review meeting 17 Dec 2026) ----
+      ["masterprogramid", "Master Program", "lookup", { target: "@masterprogram" }], // R8: a program row is one run (wave) of a master program
+      ["activitytype", "Activity Type", "choice", { set: "activitytype" }], // R7
+      ["runnumber", "Run Number", "int", { min: 0 }],
+      ["marketresearchlink", "Market Research Link", "text", url()], // R2
+      ["includesinternal", "Includes Internal Staff", "bool"], // R3: mixed internal + external
+      ["requiredassets", "Studio & Marketing Assets Needed", "memo"], // R5: names from master data, separated by "; "
+      ["launchrequestedon", "Studio & Marketing Request Sent On", "dt"], // R4/R5/R11
+      ["greenlightcomment", "Greenlight Comment", "memo"], // R11
+      ["targetsegment", "Target Segment", "memo"], // R9
+      ["deliverymode", "Delivery Mode", "choice", { set: "deliverymode" }], // R25
+      ["offsite", "Held Outside Company Venues", "bool"],
+      ["locationid", "Location", "lookup", { target: "@venue", vtype: "Training location" }],
+      ["locationdetails", "Location Details", "memo"],
+      ["hasaccreditation", "Has Accreditation", "bool"], // R28
+      ["accreditationfees", "Accreditation Fees", "money"],
+      // ---- Conference review (Recording 1) ----
+      ["primaryboardmemberid", "Primary Board Member", "lookup", { target: "@person", ptype: "Board member|Doctor|Partner" }], // R1: the person the contract is made with
+      ["sponsorshiptargetamount", "Sponsorship Target (Revenue)", "money"], // R13: breakdown per conference only (D2)
+      ["sponsorshiptargetcount", "Sponsorship Target (Sponsors)", "int", { min: 0 }],
+      ["registrationtargetamount", "Registration Target (Revenue)", "money"], // volume = registrationtarget
     ] },
   { name: "programstage", display: "Program Stage", plural: "Program Stages", audit: true, desc: "Status and progress of each lifecycle stage (8 rows per program)", primary: ["Name", 200],
     keys: [["programstage_key", "Program and Stage", ["programid", "stagedefinitionid"]]],
@@ -208,6 +242,7 @@ export const tables: TableDef[] = [
       ["isoptional", "Optional", "bool"],
       ["isongoing", "Ongoing", "bool"],
       ["completionrule", "Completion Rule Key", "text", { len: 100 }],
+      ["documenttypes", "Allowed Document Types", "text", { len: 1000 }], // R6: document type labels offered on this stage, separated by ";"
       // Denormalised copy of the prerequisite N:N (sequences, e.g. "6,8") so the code app can read it without $expand
       ["prerequisites", "Prerequisite Sequences", "text", { len: 100 }],
     ] },
@@ -221,6 +256,7 @@ export const tables: TableDef[] = [
       ["phone", "Phone", "text", { len: 50, fmt: "Phone" }],
       ["defaultview", "Default View", "choice", { set: "module" }],
       ["theme", "Theme", "choice", { set: "theme" }],
+      ["countryaccess", "Country Access", "mchoice", { set: "country" }], // R1: empty = every country (TODO(BIZ): Dr. Hossam to list cross-country users)
     ] },
   { name: "curriculum", display: "Curriculum", plural: "Curricula", audit: true, desc: "Stage 2 content, QA checks, lock", primary: ["Name", 200], oneToOne: true,
     cols: stageRec([
@@ -241,6 +277,15 @@ export const tables: TableDef[] = [
       ["version", "Version", "text", { len: 50 }],
       ["locked", "Locked", "bool"],
       ["releasedon", "Released On", "dt"],
+      // R12–R15
+      ["durationdetails", "Duration", "memo"], // free text; replaces the 100-character Duration on screen
+      ["curriculumreference", "Curriculum Reference", "text", url()],
+      ["competenceslink", "Competences - Full Details Link", "text", url()],
+      ["outcomeslink", "Learning Outcomes - Full Details Link", "text", url()],
+      ["structurelink", "Program Structure - Full Details Link", "text", url()],
+      ["blueprintlink", "Assessment Blueprint - Full Details Link", "text", url()],
+      ["qaapprovedbyid", "Quality Approved By", "lookup", { target: "systemuser" }],
+      ["qaapprovedon", "Quality Approved On", "dt"],
     ]) },
   { name: "person", display: "Person", plural: "People", desc: "Everyone the Academy and Conference work with: instructors, speakers, board, partners, sponsors, vendors, venue contacts, guests", primary: ["Full Name", 200, true],
     cols: [
@@ -259,6 +304,11 @@ export const tables: TableDef[] = [
       ["availability", "Availability", "choice", { set: "availability" }],
       ["regionid", "Region", "lookup", { target: "@masterdata" }],
       ["linkedin", "LinkedIn Profile", "text", url()], // external link (replaced the Linked User lookup, 2026-12-16)
+      ["bankname", "Bank Name", "text", { len: 200 }], // R18: contract auto-fill
+      ["bankaccount", "Bank Account Number", "text", { len: 100 }],
+      ["iban", "IBAN", "text", { len: 50 }],
+      ["bio", "Bio", "memo", { len: 10000 }], // R2: person-level data lives on the person, reused in every conference
+      ["photourl", "Photo (SharePoint link)", "text", url()], // R2: photos are SharePoint links, never stored in the app
       ["notes", "Notes", "memo"],
     ] },
   { name: "venue", display: "Venue", plural: "Venues", desc: "Venues and hotels used by Academy and Conference", primary: ["Name", 200, true],
@@ -306,6 +356,18 @@ export const tables: TableDef[] = [
       ["workshopid", "Workshop", "lookup", { target: "@workshop" }],
       ["needstravel", "Needs Travel", "bool"],
       ["fee", "Fee", "money"], // TODO(BIZ): speaker fees
+      // Academy candidate (R17–R19)
+      ["internalinstructorid", "Internal Instructor (Staff)", "lookup", { target: "systemuser" }],
+      ["quotedfee", "Quoted Fee", "money"],
+      ["agreedfee", "Agreed Fee", "money"],
+      ["contractreference", "Contract Reference", "text", url()],
+      ["contractstatus", "Contract Status", "choice", { set: "contractstatus" }],
+      // Conference review (Recording 1)
+      ["boardposition", "Board Position", "text", { len: 100 }], // R1: e.g. Vice president, Secretary
+      ["removedon", "Removed On", "dt"], // R4: removal history
+      ["removalreason", "Removal Reason", "memo"],
+      ["removedbyid", "Removed By", "lookup", { target: "systemuser" }],
+      ["replacesid", "Replaces", "lookup", { target: "@programinstructor" }],
     ] },
   { name: "launchplan", display: "Launch Plan", plural: "Launch Plans", audit: true, desc: "Stage 4 launch planning and Manager Go / No-Go", primary: ["Name", 200], oneToOne: true,
     cols: stageRec([
@@ -327,6 +389,12 @@ export const tables: TableDef[] = [
       ["referencelink", "Reference Link", "text", url()],
       ["minparticipants", "Min Participants", "int", { min: 0 }],
       ["capacity", "Capacity", "int", { min: 0 }],
+      ["maxparticipants", "Max Participants", "int", { min: 0 }],
+      ["discountb2b", "B2B Discount %", "dec", { min: 0, max: 100 }],
+      ["discountb2c", "B2C Discount %", "dec", { min: 0, max: 100 }],
+      ["discountinternal", "Internal Discount %", "dec", { min: 0, max: 100 }],
+      ["groupminimum", "Group Offer Minimum Participants", "int", { min: 0 }], // TODO(BIZ): Dr. Hossam
+      ["groupdiscount", "Group Discount %", "dec", { min: 0, max: 100 }], // TODO(BIZ): Dr. Hossam
       ["budget", "Budget", "money"],
       ["expectedrevenue", "Expected Revenue", "money"],
       ["marginstatus", "Margin Status", "choice", { set: "marginstatus" }],
@@ -483,6 +551,10 @@ export const tables: TableDef[] = [
       ["paymentproof", "Payment Proof", "text", url()],
       ["pnlclosed", "P&L Closed", "bool"],
       ["comment", "Comment", "memo"],
+      ["instructorpaymentstatus", "Instructor Payment Status", "choice", { set: "instructorpaymentstatus" }],
+      ["financeconfirmed", "Finance Confirmation", "bool"],
+      ["confirmedbyid", "Confirmed By", "lookup", { target: "systemuser" }],
+      ["confirmedon", "Confirmed On", "dt"],
     ]) },
   { name: "graduateoutcome", display: "Graduate Outcome", plural: "Graduate Outcomes", audit: true, desc: "Stage 6 recruitment counts", primary: ["Name", 200], oneToOne: true,
     cols: stageRec([
@@ -616,6 +688,8 @@ export const tables: TableDef[] = [
       ["netresult", "Net Result", "money", NEG],
       ["registeredcount", "Registered Count", "int", { min: 0 }],
       ["attendedcount", "Attended Count", "int", { min: 0 }],
+      ["requirementsneeded", "Requirements Needed", "bool"], // R7
+      ["requirementsdetails", "Requirements (devices / materials)", "memo"],
     ] },
   { name: "eventday", display: "Event Day", plural: "Event Days", desc: "Specific event dates of a program", primary: ["Name", 100],
     keys: [["programdate_key", "Program and Date", ["programid", "date"]]],
@@ -635,6 +709,8 @@ export const tables: TableDef[] = [
       ["hours", "Hours", "dec", { min: 0, max: 10000 }],
       ["fee", "Fee", "money"],
       ["reference", "Reference Number", "text", { len: 100 }],
+      ["accreditationtypeid", "Accreditation Type", "lookup", { target: "@masterdata" }], // R8
+      ["documentationlink", "Documentation (SharePoint link)", "text", url()],
     ] },
   { name: "sponsorpackage", display: "Sponsor Package", plural: "Sponsor Packages", desc: "Sponsor packages with price and booth area (TODO(BIZ))", primary: ["Name", 200, true],
     cols: [PROG,
@@ -643,6 +719,7 @@ export const tables: TableDef[] = [
       ["boothdepth", "Booth Depth (m)", "dec", { min: 0, max: 1000 }],
       ["benefits", "Benefits", "memo"],
       ["quantityavailable", "Quantity Available", "int", { min: 0 }],
+      ["specifications", "Booth / Specifications", "memo"], // R10
     ] },
   { name: "sponsorship", display: "Sponsorship", plural: "Sponsorships", desc: "A sponsor company for one program", primary: ["Name", 300],
     keys: [["programsponsorperson_key", "Program and Sponsor", ["programid", "sponsorid"]]],
@@ -659,6 +736,13 @@ export const tables: TableDef[] = [
       ["needspower", "Needs Power", "bool"],
       ["boothx", "Booth X (m)", "dec", { min: 0, max: 10000 }],
       ["boothy", "Booth Y (m)", "dec", { min: 0, max: 10000 }],
+      // Conference review (Recording 1)
+      ["custombenefits", "Custom Benefits", "memo"], // R10: on top of the package; amount = the negotiated deal price
+      ["confirmationlink", "Confirmation Email (SharePoint link)", "text", url()], // R12
+      ["financecheck", "Finance Check", "choice", { set: "financecheck" }],
+      ["financecheckedbyid", "Finance Checked By", "lookup", { target: "systemuser" }],
+      ["financecheckedon", "Finance Checked On", "dt"],
+      ["financenote", "Finance Note", "memo"],
     ] },
   { name: "venueoption", display: "Venue Option", plural: "Venue Options", desc: "Venues considered for a program, with dimensions", primary: ["Name", 300],
     cols: [PROG,
@@ -701,6 +785,12 @@ export const tables: TableDef[] = [
       ["surveystatus", "Survey Status", "choice", { set: "surveystatus" }],
       ["certificateissuedon", "Certificate Issued On", "dt"],
       ["certificatefile", "Certificate File", "file"],
+      // Academy offline registrations (R23)
+      ["discountcategory", "Discount Category", "choice", { set: "discountcategory" }],
+      ["coursefee", "Course Price", "money"],
+      ["discountamount", "Discount", "money"],
+      ["remaining", "Remaining", "money", NEG],
+      ["receipt", "Payment Receipt", "text", url()],
     ] },
   { name: "registrationitem", display: "Registration Item", plural: "Registration Items", desc: "Conference and/or workshops booked by a registration", primary: ["Name", 300],
     keys: [["registrationitem_key", "Registration, Item Type and Workshop", ["registrationid", "itemtype", "workshopid"]]],
@@ -766,6 +856,7 @@ export const tables: TableDef[] = [
       ["lastpaymentdate", "Last Payment Date", "date"],
       ["duedate", "Due / Delivery Date", "date"],
       ["guestid", "Guest", "lookup", { target: "@guest" }],
+      ["variancereason", "Variance Reason", "memo"], // R28
     ] },
   { name: "quotation", display: "Quotation", plural: "Quotations", desc: "Vendor offers compared before a budget line is awarded", primary: ["Name", 300],
     cols: [
@@ -789,6 +880,41 @@ export const tables: TableDef[] = [
       ["invoicenumber", "Invoice Number", "text", { len: 100 }],
       ["ponumber", "PO Number", "text", { len: 100 }],
       ["paymentstatus", "Payment Status", "choice", { set: "paymentrecordstatus" }],
+    ] },
+
+  // ======== Academy requirement changes (review meeting 17 Dec 2026) ========
+  { name: "masterprogram", display: "Master Program", plural: "Master Programs", audit: true, desc: "Course template entered once; each run (amp_program) copies it (R8)", primary: ["Course Name", 200, true],
+    keys: [["masterprogramname_key", "Course Name", ["name"]]],
+    cols: [
+      ["programtypeid", "Program Type", "lookup", { target: "@masterdata" }],
+      ["specialtyid", "Specialty", "lookup", { target: "@masterdata" }],
+      ["objectives", "Objectives", "memo", { len: 20000 }],
+      ["competences", "Competences", "memo", { len: 20000 }],
+      ["learningoutcomes", "Learning Outcomes", "memo", { len: 20000 }],
+      ["structure", "Program Structure", "memo", { len: 20000 }],
+      ["assessmentblueprint", "Assessment Blueprint", "memo", { len: 20000 }],
+      ["duration", "Duration", "memo"],
+      ["curriculumreference", "Curriculum Reference", "text", url()],
+      ["competenceslink", "Competences - Full Details Link", "text", url()],
+      ["outcomeslink", "Learning Outcomes - Full Details Link", "text", url()],
+      ["structurelink", "Program Structure - Full Details Link", "text", url()],
+      ["blueprintlink", "Assessment Blueprint - Full Details Link", "text", url()],
+    ] },
+  { name: "financevalidation", display: "Finance Validation", plural: "Finance Validations", audit: true, desc: "Each function's numbers for a program, validated by Finance (R27)", primary: ["Name", 200],
+    keys: [["programfunction_key", "Program and Function", ["programid", "function"]]],
+    cols: [PROG,
+      ["function", "Function", "choice", { set: "financefunction", req: true }],
+      ["spend", "Spend", "money"],
+      ["leads", "Leads", "int", { min: 0 }],
+      ["bookings", "Bookings / Volume", "int", { min: 0 }],
+      ["registrations", "Registrations", "int", { min: 0 }],
+      ["revenue", "Revenue / Amount Paid", "money"],
+      ["cost", "Cost", "money"],
+      ["sourcelink", "Source Sheet Link", "text", url()],
+      ["validationstatus", "Validation Status", "choice", { set: "validationstatus" }],
+      ["comment", "Finance Comment", "memo"],
+      ["validatedbyid", "Validated By", "lookup", { target: "systemuser" }],
+      ["validatedon", "Validated On", "dt"],
     ] },
 ];
 

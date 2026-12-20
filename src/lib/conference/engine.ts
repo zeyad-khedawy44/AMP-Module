@@ -2,10 +2,10 @@
 // Stages open by prerequisites (gate mode "Prerequisites"), not in strict order. Academy behaviour is untouched.
 // Server-side enforcement (plug-ins / flows) is still to come — see CLAUDE.md §8; the app mirrors the rules and messages.
 import { create, list, q, remove, update } from "../dv";
-import { bind, C, choiceLabel, lid, v, type Rec, type TableName } from "../model";
+import { bind, C, choiceLabel, lid, lname, v, type Rec, type TableName } from "../model";
 import type { Session } from "../session";
 import { closeAssignments, createAssignment, notifyUser, RuleError, type AssignmentSpec, type Check, type Ref } from "../workflow";
-import { CONF_STAGES, COUNTRY_CURRENCY, PRODUCTION_CATEGORIES } from "./config";
+import { CONF_STAGES, COUNTRY_CURRENCY, PRODUCTION_CATEGORIES, STAGE_DOC_TYPES } from "./config";
 
 const fail = (msg: string): never => { throw new RuleError(msg); };
 const nowIso = () => new Date().toISOString();
@@ -89,7 +89,20 @@ export const mdName = (cb: ConfBundle, id?: string) => cb.masterdata.find((m) =>
 export const isProductionLine = (cb: ConfBundle, l: Rec) =>
   !!lid(l, "producttypeid") || PRODUCTION_CATEGORIES.includes(mdName(cb, lid(l, "costcategoryid")));
 export const lineDone = (l: Rec) => ["Contracted", "Ordered", "Delivered", "Paid"].includes(lbl("linestatus", l.amp_linestatus));
-export const isSpeakerRole = (r: Rec) => lbl("facultyrole", r.amp_role) !== "Instructor";
+/** Board members are on the program faculty with role "Board member" (R1); everyone else except instructors is a speaker. */
+export const isBoardRow = (r: Rec) => lbl("facultyrole", r.amp_role) === "Board member";
+export const isSpeakerRole = (r: Rec) => !["Instructor", "Board member"].includes(lbl("facultyrole", r.amp_role));
+export const isRemoved = (r: Rec) => lbl("confirmationstatus", r.amp_confirmationstatus) === "Removed";
+/** Documents, photos and confirmation emails are SharePoint links (R2, R6, R8, R12). */
+export const isSharePointLink = (url: unknown) => {
+  try { const u = new URL(String(url ?? "").trim()); return u.protocol === "https:" && /(^|\.)sharepoint\.com$/i.test(u.hostname); } catch { return false; }
+};
+export const SHAREPOINT_MSG = "Paste a SharePoint link (https://…sharepoint.com/…) to the file.";
+/** Document types offered on a stage: the stage definition's own list, else the default (R6). */
+export function stageDocTypes(stageDef: Rec | undefined, seq: number): string[] {
+  const own = String(stageDef?.amp_documenttypes ?? "").split(/[;\n]/).map((x) => x.trim()).filter(Boolean);
+  return own.length ? own : STAGE_DOC_TYPES[seq] ?? ["Other"];
+}
 export const agreedVenue = (cb: ConfBundle) =>
   cb.venueoptions.find((o) => o.amp_venueoptionid === lid(cb.program, "agreedvenueoptionid")) ??
   cb.venueoptions.find((o) => lbl("venueoptionstatus", o.amp_optionstatus) === "Agreed");
@@ -102,7 +115,8 @@ export const stageSeed = (seq: number) => CONF_STAGES.find((s) => s.seq === seq)
 /** A stage's data can be edited while it is Active, and an ongoing stage stays editable after completion. */
 export const confStageOpen = (cb: ConfBundle, seq: number) => {
   const st = confStageStatus(cb, seq);
-  return st === "Active" || (st === "Completed" && !!stageSeed(seq).ongoing) || (seq === 7 && st !== "Upcoming");
+  const seed = stageSeed(seq);
+  return st === "Active" || (["Completed", "N/A"].includes(st) && (!!seed.ongoing || !!seed.editableAfterComplete)) || (seq === 7 && st !== "Upcoming");
 };
 export const isClosed = (cb: ConfBundle) => ["Cancelled", "Completed"].includes(lbl("programstatus", cb.program.amp_programstatus));
 
@@ -113,18 +127,32 @@ export function confStageChecks(cb: ConfBundle, seq: number): Check[] {
   switch (seq) {
     case 1: return [
       ck("Conference created from the partner's Yes", !!lid(p, "partnerid")),
+      ck("Primary board member set", !!lid(p, "primaryboardmemberid")),
       ck("Signed partner contract uploaded", cb.documents.some((d) => lbl("documenttype", d.amp_documenttype) === "Partner contract")),
     ];
     case 2: {
-      const people = cb.faculty.filter(isSpeakerRole);
+      const people = cb.faculty.filter((x) => isSpeakerRole(x) && !isRemoved(x));
       const pending = people.filter((x) => ["Invited", "In discussion", ""].includes(lbl("confirmationstatus", x.amp_confirmationstatus)));
       return [
-        ck("At least one speaker confirmed", people.some((x) => lbl("confirmationstatus", x.amp_confirmationstatus) === "Confirmed" && lbl("facultyrole", x.amp_role) !== "Board member")),
+        ck("At least one speaker confirmed", people.some((x) => lbl("confirmationstatus", x.amp_confirmationstatus) === "Confirmed")),
         ck(`No speaker still pending${pending.length ? ` (${pending.length} pending)` : ""}`, pending.length === 0),
       ];
     }
-    case 3: return [ck("At least one session in the agenda", cb.sessions.length > 0)];
-    case 4: return [ck("Workshop list defined, or marked 'no workshops'", !!p.amp_noworkshops || cb.workshops.length > 0)];
+    case 3: {
+      const removed = new Set(cb.faculty.filter(isRemoved).map((x) => x.amp_programinstructorid));
+      const orphan = cb.sessions.filter((x) => removed.has(lid(x, "programinstructorid")));
+      return [
+        ck("At least one session in the agenda", cb.sessions.length > 0),
+        ck(`No session left with a removed speaker${orphan.length ? ` (${orphan.length})` : ""}`, orphan.length === 0),
+      ];
+    }
+    case 4: {
+      const missing = cb.workshops.filter((w) => w.amp_requirementsneeded && !filled(w.amp_requirementsdetails));
+      return [
+        ck("Workshop list defined, or 'No workshop needed'", !!p.amp_noworkshops || cb.workshops.length > 0),
+        ck(`Every workshop that needs requirements lists them${missing.length ? ` (${missing.length} missing)` : ""}`, missing.length === 0),
+      ];
+    }
     case 5: return [ck("Accreditation status = Obtained", lbl("permitstatus", permitOf(cb, "Accreditation")?.amp_permitstatus) === "Obtained")];
     case 6: {
       const open = cb.sponsorships.filter((x) => !["Confirmed", "Declined"].includes(lbl("sponsorshipstatus", x.amp_sponsorshipstatus)));
@@ -203,6 +231,13 @@ const STAGE_ASSIGNMENTS: Record<number, Omit<AssignmentSpec, "stage" | "entity">
   13: [{ action: "Pay every line, settle the partner share and issue the closing report", key: "c13:close", dueDays: 15 }],
 };
 
+/** Open the Upcoming stages whose prerequisites are complete (e.g. Program and Workshops on conferences created before they ran in parallel). */
+export async function openReadyStages(ref: Ref, cb: ConfBundle) {
+  if (isClosed(cb)) fail("This conference is closed");
+  await activateReady(ref, cb);
+  await syncProgramProgress(cb);
+}
+
 /** Open every Upcoming stage whose prerequisites are all closed; create its assignments. */
 async function activateReady(ref: Ref, cb: ConfBundle) {
   const done = new Set(cb.stages.filter((s) => ["Completed", "N/A"].includes(lbl("stagestatus", s.amp_stagestatus))).map((s) => s.seq));
@@ -249,12 +284,13 @@ export async function completeConfStage(s: Session, ref: Ref, cb: ConfBundle, se
 
 // ---- Create a conference from a partner's Yes (CLAUDE.md §4.1, rule 1–2) ----------------
 /** days = the conference days picked on the calendar (YYYY-MM-DD); start / end dates are derived from them. */
-export interface NewConference { name: string; country: "Egypt" | "KSA"; city?: string; specialtyId?: string; days: string[]; targetcapacity?: number; currency?: string }
+export interface NewConference { name: string; country: "Egypt" | "KSA"; city?: string; specialtyId?: string; days: string[]; targetcapacity?: number; currency?: string; primaryBoardMemberId?: string }
 
 export async function createConference(s: Session, ref: Ref, partner: Rec, yesActivity: Rec, input: NewConference): Promise<string> {
   if (lbl("activityoutcome", yesActivity.amp_activityoutcome) !== "Yes" || lid(yesActivity, "partnerid") !== partner.amp_partnerid) fail("A conference can only be created from a partner activity with outcome Yes");
   if (lid(yesActivity, "programid")) fail("This Yes is already linked to a conference");
   if (!filled(input.name)) fail("Conference name is required");
+  if (!input.primaryBoardMemberId) fail("Choose the primary board member: the person the contract is made with");
   if (!input.days?.length) fail("Select the conference days on the calendar");
   const days = [...new Set(input.days)].sort();
   if (ref.stages.length !== 13) fail("The conference stages are not configured yet. Ask the administrator to load the conference configuration");
@@ -279,11 +315,13 @@ export async function createConference(s: Session, ref: Ref, partner: Rec, yesAc
     amp_workshopscancontrol: false, // F3 default Off — TODO(BIZ)
     "transactioncurrencyid@odata.bind": `/transactioncurrencies(${await currencyId(iso)})`,
     ...bind("partnerid", "partner", partner.amp_partnerid),
+    ...bind("primaryboardmemberid", "person", input.primaryBoardMemberId!),
     ...bind("programownerid", "systemuser", s.userId),
     ...bind("currentstageid", "stagedefinition", ref.stages[0].amp_stagedefinitionid),
   });
   const id: string = program.amp_programid;
   const code: string = program.amp_programcode || input.name;
+  await ensurePersonType(input.primaryBoardMemberId!, "Board member");
   // Conference days: one amp_eventday per selected date
   for (const [i, d] of days.entries()) await create("eventday", { amp_name: `${code} Day ${i + 1}`, amp_label: `Day ${i + 1}`, amp_date: d, ...bind("programid", "program", id) });
   // Link the Yes activity to the conference
@@ -312,24 +350,130 @@ export async function createConference(s: Session, ref: Ref, partner: Rec, yesAc
   return id;
 }
 
-export async function importSponsors(program: Rec) {
-  const confProgramIds = (await list("program", { filter: `amp_entity eq ${C("entity", "Conference")} and amp_programid ne ${program.amp_programid}`, select: ["amp_programid"] }))
-    .map((p) => p.amp_programid);
-  if (!confProgramIds.length) return 0;
-  const earlier = await list("sponsorship", { select: ["_amp_sponsorid_value", "_amp_programid_value"] });
-  const sponsors = [...new Set(earlier.filter((x) => confProgramIds.includes(x._amp_programid_value)).map((x) => x._amp_sponsorid_value).filter(Boolean))];
-  const have = new Set((await list("sponsorship", { filter: `_amp_programid_value eq ${program.amp_programid}` })).map((x) => x._amp_sponsorid_value));
+/** Adds a Person Type to a person if they do not have it yet (people are master data, R2). */
+export async function ensurePersonType(personId: string, type: string) {
+  const p = (await list("person", { filter: `amp_personid eq ${personId}`, select: ["amp_personid", "amp_persontypes"] }))[0];
+  if (!p) return;
+  const have = String(p.amp_persontypes ?? "").split(",").filter(Boolean);
+  const val = String(C("persontype", type));
+  if (!have.includes(val)) await update("person", personId, { amp_persontypes: [...have, val].join(",") });
+}
+
+// ---- Sponsor suggestions from the conference specialty (R9) -------------------------------
+export interface SponsorPast { programId: string; name: string; status: string; amount: number; received: number; currency: string }
+export interface SponsorHistory {
+  sponsorId: string; name: string; organization?: string;
+  specialties: string[]; // specialty ids: the sponsor's own and those of the conferences they were on
+  past: SponsorPast[]; joined: number; contacted: boolean; matches: boolean;
+}
+/** Every sponsor in People with their history on earlier conferences, matched against this conference's specialty. */
+export async function sponsorHistory(program: Rec): Promise<SponsorHistory[]> {
+  const specialty = lid(program, "specialtyid");
+  const [people, confs, sps, visits] = await Promise.all([
+    list("person", { filter: "statecode eq 0", select: ["amp_personid", "amp_name", "amp_organization", "amp_persontypes", "_amp_specialtyid_value"] }),
+    list("program", { filter: `amp_entity eq ${C("entity", "Conference")}`, select: ["amp_programid", "amp_name", "amp_programcode", "_amp_specialtyid_value", "_transactioncurrencyid_value"] }),
+    list("sponsorship", { select: ["amp_sponsorshipid", "_amp_sponsorid_value", "_amp_programid_value", "amp_sponsorshipstatus", "amp_amount", "amp_amountreceived"] }),
+    list("visit", { filter: "_amp_sponsorshipid_value ne null", select: ["_amp_sponsorshipid_value"] }),
+  ]);
+  const contactedSp = new Set(visits.map((x) => x._amp_sponsorshipid_value));
+  const conf = new Map(confs.map((c) => [c.amp_programid, c]));
+  const sponsorType = String(C("persontype", "Sponsor"));
+  const ids = new Set([...people.filter((p) => String(p.amp_persontypes ?? "").split(",").includes(sponsorType)).map((p) => p.amp_personid), ...sps.map((x) => x._amp_sponsorid_value)]);
+  return people.filter((p) => ids.has(p.amp_personid)).map((p) => {
+    const mine = sps.filter((x) => x._amp_sponsorid_value === p.amp_personid && x._amp_programid_value !== program.amp_programid && conf.has(x._amp_programid_value));
+    const past: SponsorPast[] = mine.map((x) => {
+      const c = conf.get(x._amp_programid_value)!;
+      return { programId: c.amp_programid, name: c.amp_programcode ? `${c.amp_programcode} · ${c.amp_name}` : c.amp_name, status: lbl("sponsorshipstatus", x.amp_sponsorshipstatus),
+        amount: num(x.amp_amount), received: num(x.amp_amountreceived), currency: currencyCode(c) };
+    });
+    const specialties = [...new Set([p._amp_specialtyid_value, ...mine.map((x) => conf.get(x._amp_programid_value)?._amp_specialtyid_value)].filter(Boolean))] as string[];
+    const contacted = mine.some((x) => contactedSp.has(x.amp_sponsorshipid) || lbl("sponsorshipstatus", x.amp_sponsorshipstatus) !== "Not contacted");
+    return {
+      sponsorId: p.amp_personid, name: p.amp_name, organization: p.amp_organization ?? undefined, specialties, past,
+      joined: past.filter((x) => x.status === "Confirmed").length, contacted, matches: !!specialty && specialties.includes(specialty),
+    };
+  });
+}
+/** Paid amounts per currency, never summed across currencies (golden rule 6). */
+export const paidByCurrency = (past: SponsorPast[]) => {
+  const m = new Map<string, number>();
+  past.forEach((x) => x.received > 0 && m.set(x.currency, (m.get(x.currency) ?? 0) + x.received));
+  return [...m.entries()].map(([c, n]) => `${c} ${new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 }).format(n)}`).join(" · ");
+};
+
+/** Adds sponsors to the conference as Not contacted (potential clients). */
+export async function addPotentialSponsors(program: Rec, list2: SponsorHistory[]) {
+  const have = new Set((await list("sponsorship", { filter: `_amp_programid_value eq ${program.amp_programid}`, select: ["_amp_sponsorid_value"] })).map((x) => x._amp_sponsorid_value));
   let n = 0;
-  for (const sp of sponsors) {
-    if (have.has(sp)) continue;
-    const name = earlier.find((x) => x._amp_sponsorid_value === sp)?.["_amp_sponsorid_value@OData.Community.Display.V1.FormattedValue"];
+  for (const h of list2) {
+    if (have.has(h.sponsorId)) continue;
     await create("sponsorship", {
-      amp_name: name ?? `${program.amp_programcode ?? program.amp_name} · sponsor`, ...childFixed(program), ...bind("sponsorid", "person", sp),
-      amp_source: C("sponsorshipsource", "Earlier events"), amp_sponsorshipstatus: C("sponsorshipstatus", "Not contacted"),
+      amp_name: h.name, ...childFixed(program), ...bind("sponsorid", "person", h.sponsorId),
+      amp_source: C("sponsorshipsource", h.past.length ? "Earlier events" : "New"), amp_sponsorshipstatus: C("sponsorshipstatus", "Not contacted"),
     });
     n++;
   }
   return n;
+}
+
+/** On creation: the sponsors whose specialty matches the conference's are loaded as potential clients (R9). */
+export async function importSponsors(program: Rec) {
+  if (!lid(program, "specialtyid")) return 0;
+  return addPotentialSponsors(program, (await sponsorHistory(program)).filter((h) => h.matches));
+}
+
+// ---- Speakers: removal with a reason and replacement (R4) ----------------------------------
+export async function removeSpeaker(s: Session, cb: ConfBundle, row: Rec, reason: string, replacementPersonId?: string) {
+  if (isClosed(cb)) fail("This conference is closed");
+  if (!filled(reason)) fail("Enter the reason for removing this speaker");
+  if (isRemoved(row)) fail("This speaker is already removed");
+  if (replacementPersonId && cb.faculty.some((f) => lid(f, "personid") === replacementPersonId)) fail("The replacement is already on this conference; choose someone else");
+  const name = lname(row, "personid") || String(row.amp_name ?? "").split(" · ")[0];
+  await update("programinstructor", row.amp_programinstructorid, {
+    amp_confirmationstatus: C("confirmationstatus", "Removed"), amp_removedon: nowIso(), amp_removalreason: reason.trim(), ...bind("removedbyid", "systemuser", s.userId),
+  });
+  // Audit record in the activity log (no outcome side effects)
+  await create("visit", {
+    amp_name: `Removed ${name} from the conference`, amp_notes: reason.trim(), amp_visitstatus: C("visitstatus", "Completed"), amp_visitdate: nowIso(),
+    amp_activityoutcome: C("activityoutcome", "No"), ...bind("programinstructorid", "programinstructor", row.amp_programinstructorid),
+    ...bind("programid", "program", cb.program.amp_programid), ...currencyBind(cb.program),
+  });
+  if (replacementPersonId) {
+    const rep = await create("programinstructor", {
+      amp_name: `Replacement for ${name}`, ...childFixed(cb.program), ...bind("personid", "person", replacementPersonId),
+      amp_role: row.amp_role ?? C("facultyrole", "Speaker"), amp_confirmationstatus: C("confirmationstatus", "Invited"),
+      ...(lid(row, "workshopid") ? bind("workshopid", "workshop", lid(row, "workshopid")!) : {}),
+      ...bind("replacesid", "programinstructor", row.amp_programinstructorid),
+    });
+    await ensurePersonType(replacementPersonId, "Speaker");
+    return rep;
+  }
+  return null;
+}
+
+// ---- Finance validation of confirmed sponsorship money (R12) ------------------------------
+export interface ConfSettings { financeValidators: string[] }
+export const canValidateFinance = (s: Session, settings: ConfSettings) =>
+  settings.financeValidators.length === 0 || settings.financeValidators.includes(String(s.upn ?? "").toLowerCase());
+export async function financeCheckSponsorship(s: Session, settings: ConfSettings, sp: Rec, outcome: "Completed" | "Returned", note?: string) {
+  if (!canValidateFinance(s, settings)) fail("Only the people named in the Finance validators setting can validate sponsorship money");
+  if (lbl("sponsorshipstatus", sp.amp_sponsorshipstatus) !== "Confirmed") fail("Only a confirmed sponsorship can be validated");
+  if (!isSharePointLink(sp.amp_confirmationlink)) fail("Add the SharePoint link to the confirmation email before Finance validates it");
+  if (outcome === "Returned" && !filled(note)) fail("Enter what Finance needs corrected");
+  await update("sponsorship", sp.amp_sponsorshipid, {
+    amp_financecheck: C("financecheck", outcome), amp_financenote: note?.trim() || null, amp_financecheckedon: nowIso(), ...bind("financecheckedbyid", "systemuser", s.userId),
+  });
+}
+
+// ---- Targets (R13): breakdown per conference only; levels and rules come from Strategy (D2) ----------
+export function targetProgress(cb: ConfBundle) {
+  const p = cb.program;
+  const confirmed = cb.sponsorships.filter((x) => lbl("sponsorshipstatus", x.amp_sponsorshipstatus) === "Confirmed");
+  const regRevenue = cb.registrations.reduce((a, r) => a + num(r.amp_amountpaid), 0);
+  return {
+    sponsorship: { amount: confirmed.reduce((a, x) => a + num(x.amp_amount), 0), amountTarget: num(p.amp_sponsorshiptargetamount), count: confirmed.length, countTarget: num(p.amp_sponsorshiptargetcount) },
+    registration: { amount: regRevenue, amountTarget: num(p.amp_registrationtargetamount), count: cb.registrations.length, countTarget: num(p.amp_registrationtarget) },
+  };
 }
 
 // ---- Integrations (CLAUDE.md §9): stub implementations behind one interface --------------
@@ -357,6 +501,12 @@ export async function logActivity(program: Rec | undefined, regarding: Regarding
   if (outcome === "Follow-up" && !filled(data.amp_followupdate)) fail("Enter the next follow-up date");
   if (regarding.kind === "sponsorship" && outcome === "Yes" && !(num(data.amp_amount) > 0)) fail("Enter the sponsorship amount before closing it as Yes");
   const [short, table] = REG_LOOKUP[regarding.kind];
+  // A new activity on the same partner, speaker, sponsor or venue option closes its earlier open follow-ups (R14).
+  // Stage-level activities can be about different people, so they are left open.
+  if (regarding.kind !== "stage") {
+    const open = await list("visit", { filter: `_amp_${short}_value eq ${regarding.id} and amp_followupdate ne null and (amp_followupcompleted eq false or amp_followupcompleted eq null)`, select: ["amp_visitid"] });
+    for (const o of open) await update("visit", o.amp_visitid, { amp_followupcompleted: true });
+  }
   await create("visit", {
     ...data,
     amp_visitstatus: C("visitstatus", "Completed"),
@@ -365,7 +515,10 @@ export async function logActivity(program: Rec | undefined, regarding: Regarding
     ...(program ? { ...bind("programid", "program", program.amp_programid), ...currencyBind(program) } : {}),
   });
   if (regarding.kind === "faculty") {
-    await update("programinstructor", regarding.id, { amp_confirmationstatus: C("confirmationstatus", outcome === "Yes" ? "Confirmed" : outcome === "No" ? "Declined" : "In discussion") });
+    const row = (await list("programinstructor", { filter: `amp_programinstructorid eq ${regarding.id}`, select: ["amp_confirmationstatus", "amp_role"] }))[0];
+    // Removed speakers keep their status; board members are not confirmed through activities (R1)
+    if (row && !isRemoved(row) && !isBoardRow(row))
+      await update("programinstructor", regarding.id, { amp_confirmationstatus: C("confirmationstatus", outcome === "Yes" ? "Confirmed" : outcome === "No" ? "Declined" : "In discussion") });
   } else if (regarding.kind === "sponsorship") {
     await update("sponsorship", regarding.id, outcome === "Yes"
       ? { amp_sponsorshipstatus: C("sponsorshipstatus", "Confirmed"), amp_amount: num(data.amp_amount), amp_confirmedon: todayIso() }

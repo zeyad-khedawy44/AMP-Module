@@ -12,6 +12,7 @@ import { useRefreshAll } from "../lib/hooks";
 import { choiceLabel, entityOf, fmt, lid, lname, personTypes, type Rec } from "../lib/model";
 import { KV } from "./conference/common";
 import { formHide } from "./People";
+import { isSharePointLink, SHAREPOINT_MSG } from "../lib/conference/engine";
 
 const ACTIVE = "statecode eq 0";
 const and = (f: string) => `${ACTIVE} and (${f})`;
@@ -136,6 +137,7 @@ export function PersonDetailPage() {
           <KV label="Email" value={p.amp_email ? <Link href={`mailto:${p.amp_email}`}>{p.amp_email}</Link> : ""} />
           <KV label="Phone" value={p.amp_phone ? <Link href={`tel:${p.amp_phone}`}>{p.amp_phone}</Link> : ""} />
           <KV label="LinkedIn" value={external(p.amp_linkedin)} />
+          <KV label="Photo" value={p.amp_photourl ? <Link href={p.amp_photourl} target="_blank" rel="noopener noreferrer">Open photo (SharePoint) <Open16Regular style={{ verticalAlign: "middle" }} /></Link> : ""} />
           <KV label="Company / organization" value={p.amp_organization} />
           <KV label="Title" value={p.amp_title} />
           <KV label="Specialty" value={lname(p, "specialtyid")} />
@@ -147,8 +149,11 @@ export function PersonDetailPage() {
             <KV label="Work schedule" value={fmt(p, "amp_workschedule")} />
             <KV label="Availability" value={fmt(p, "amp_availability") ? <StatusBadge value={fmt(p, "amp_availability")} /> : ""} />
             <KV label="Region" value={lname(p, "regionid")} />
+            <KV label="Bank" value={[p.amp_bankname, p.amp_bankaccount].filter(Boolean).join(" · ")} />
+            <KV label="IBAN" value={p.amp_iban} />
           </>}
         </div>
+        {p.amp_bio && <><Text weight="semibold">Bio</Text><Text style={{ whiteSpace: "pre-wrap" }}>{p.amp_bio}</Text></>}
         {p.amp_notes && <Text style={{ whiteSpace: "pre-wrap" }}>{p.amp_notes}</Text>}
       </Section>
 
@@ -242,7 +247,8 @@ export function PersonDetailPage() {
         <ActivitiesSection filter={activityFilter} programs={programs} />
       </>}
 
-      {editing && <EntityDialog open title={`Edit ${p.amp_name}`} table="person" record={p} hide={formHide(types)} onClose={() => setEditing(false)} onSaved={() => refresh()} />}
+      {editing && <EntityDialog open title={`Edit ${p.amp_name}`} table="person" record={p} hide={formHide(types)} onClose={() => setEditing(false)} onSaved={() => refresh()}
+        extraValidate={(vals) => (vals.photourl && !isSharePointLink(vals.photourl) ? `Photo: ${SHAREPOINT_MSG}` : undefined)} />}
     </div>
   );
 }

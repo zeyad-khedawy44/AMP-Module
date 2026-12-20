@@ -18,9 +18,12 @@ export function PlanPage() {
   const [lane, setLane] = useState<number | null>(null);
   const [planFor, setPlanFor] = useState<Rec | null>(null);
 
+  // Only programs the user can see (country, R1); the retired Logistics lane (R25) is not shown.
+  const visible = useMemo(() => new Set((programs.data ?? []).map((p) => p.amp_programid)), [programs.data]);
   const rows = useMemo(() => (acts.data ?? [])
+    .filter((a) => visible.has(lid(a, "programid") ?? "") && choiceLabel("operationallane", a.amp_lane) !== "Logistics & Place")
     .filter((a) => !programId || lid(a, "programid") === programId)
-    .filter((a) => lane == null || a.amp_lane === lane), [acts.data, programId, lane]);
+    .filter((a) => lane == null || a.amp_lane === lane), [acts.data, visible, programId, lane]);
 
   const countFor = (a: Rec) => (visits.data ?? []).filter((x) => lid(x, "activityid") === a.amp_operationalactivityid).length;
   const groups: [string, Rec[]][] = [
@@ -42,7 +45,7 @@ export function PlanPage() {
         <Dropdown placeholder="All lanes" value={lane == null ? "All lanes" : choiceLabel("operationallane", lane)} selectedOptions={[lane == null ? "" : String(lane)]}
           onOptionSelect={(_, d) => setLane(d.optionValue ? Number(d.optionValue) : null)}>
           <Option value="">All lanes</Option>
-          {choiceOptions("operationallane").map((o) => <Option key={o.value} value={String(o.value)}>{o.label}</Option>)}
+          {choiceOptions("operationallane").filter((o) => o.label !== "Logistics & Place").map((o) => <Option key={o.value} value={String(o.value)}>{o.label}</Option>)}
         </Dropdown>
       </div>
       {acts.isLoading ? <Loading /> : groups.map(([title, list]) => (

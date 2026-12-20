@@ -14,13 +14,15 @@ import { C, bind, choiceLabel, choiceOptions, field, lid, lname, type Rec } from
 
 const localNow = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
 
-export function ActivityDialog({ open, onClose, program, regarding, title, onLogged }: {
+export function ActivityDialog({ open, onClose, program, regarding, title, onLogged, defaultAmount }: {
   open: boolean; onClose: () => void; program?: Rec; regarding: Regarding | null; title: string; onLogged?: (outcome: string) => void;
+  /** Sponsorship activities: the deal price, else the package price (R10). */
+  defaultAmount?: number | null;
 }) {
   const st = useStyles();
   const refresh = useRefreshAll();
   const { busy, run } = useAction();
-  const [f, setF] = useState({ name: "", date: localNow(), type: "", outcome: "Follow-up", followup: "", amount: "", notes: "" });
+  const [f, setF] = useState({ name: "", date: localNow(), type: "", outcome: "Follow-up", followup: "", amount: defaultAmount != null ? String(defaultAmount) : "", notes: "" });
   const [person, setPerson] = useState<{ id: string; name: string } | null>(null);
   const personField = useMemo(() => ({ ...field("visit", "personid"), label: "Person (optional)" }), []);
   const set = (k: keyof typeof f) => (_: unknown, d: { value: string }) => setF((o) => ({ ...o, [k]: d.value }));

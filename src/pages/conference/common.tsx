@@ -9,9 +9,21 @@ import { EntityDialog, type EntityFormProps } from "../../components/EntityForm"
 import { emptyText, useFilters, type Facet } from "../../components/FilterPane";
 import { Section } from "../../components/ui";
 import { list } from "../../lib/dv";
-import { programLabel, usePrograms, useRefData, useRefreshAll } from "../../lib/hooks";
+import { programLabel, readEnvVar, usePrograms, useRefData, useRefreshAll } from "../../lib/hooks";
 import { choiceLabel, type Rec, type TableName } from "../../lib/model";
-import { loadConf } from "../../lib/conference/engine";
+import { loadConf, type ConfSettings } from "../../lib/conference/engine";
+
+/** Conference settings for open business decisions (TODO(BIZ)); defaults when a variable cannot be read. */
+export function useConfSettings(): ConfSettings {
+  const { data } = useQuery({
+    queryKey: ["conf-settings"], staleTime: Infinity, retry: 0,
+    queryFn: async (): Promise<ConfSettings> => {
+      const raw = await readEnvVar("amp_FinanceValidators").catch(() => null);
+      return { financeValidators: String(raw ?? "").split(/[;,\s]+/).map((x) => x.trim().toLowerCase()).filter(Boolean) };
+    },
+  });
+  return data ?? { financeValidators: [] };
+}
 
 export const useConfRef = () => useRefData("Conference");
 
@@ -70,14 +82,16 @@ export function useFeature(schema: string, def = true): boolean {
 }
 
 /** A table of child records with add / edit dialogs. */
-export function Crud({ title, table, rows, columns, canEdit, addLabel, actions, empty, form, rowKey, onRow, onSaved, filters, search }: {
+export function Crud({ title, table, rows, columns, canEdit, addLabel, actions, empty, form, rowKey, onRow, onSaved, filters, search, filterKey }: {
   title?: ReactNode; table: TableName; rows: Rec[]; columns: Column<Rec>[]; canEdit: boolean; addLabel?: string; actions?: ReactNode; empty?: string;
   form: Omit<EntityFormProps, "table" | "record">; rowKey?: (r: Rec) => string; onRow?: (r: Rec) => void; onSaved?: (r: Rec) => void;
   /** Optional filter pane over the rows (shown once there are more than a few rows). */
   filters?: Facet<Rec>[]; search?: (r: Rec) => string;
+  /** Keeps the filter state of two lists on the same table apart. */
+  filterKey?: string;
 }) {
   const refresh = useRefreshAll();
-  const f = useFilters<Rec>(`crud:${table}`, rows, filters ?? [], search);
+  const f = useFilters<Rec>(`crud:${filterKey ?? table}`, rows, filters ?? [], search);
   const showPane = !!(filters || search) && (rows.length > 3 || f.active);
   const [editing, setEditing] = useState<Rec | null>(null);
   const [adding, setAdding] = useState(false);

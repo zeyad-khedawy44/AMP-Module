@@ -13,6 +13,7 @@ import { create, update, useTable } from "../lib/dv";
 import { useRefreshAll } from "../lib/hooks";
 import { bind, choiceLabel, choiceOptions, choiceValue, isPersonType, lid, lname, personTypes, type Rec } from "../lib/model";
 import { RuleError } from "../lib/workflow";
+import { isSharePointLink, SHAREPOINT_MSG } from "../lib/conference/engine";
 
 
 function parseCsv(text: string): string[][] {
@@ -67,7 +68,7 @@ const countBy = (rows: Rec[], key: (r: Rec) => string): [string, number][] => {
 };
 
 // Columns that only make sense for some person types (hidden in the form otherwise)
-const INSTRUCTOR_COLS = ["level", "source", "workschedule", "availability", "regionid"];
+const INSTRUCTOR_COLS = ["level", "source", "workschedule", "availability", "regionid", "bankname", "bankaccount", "iban"]; // bank details: instructor contract auto-fill (R18)
 const isInstructorLike = (types: string[]) => types.some((t) => t === "Instructor" || t === "Speaker");
 export const formHide = (types: string[]) => [
   ...(isInstructorLike(types) ? [] : INSTRUCTOR_COLS),
@@ -248,7 +249,8 @@ export function PeoplePage() {
 
       {adding && <EntityDialog open title={type === "All" ? "Add person" : `Add ${newType.toLowerCase()}`} table="person" onClose={() => setAdding(false)} onSaved={() => refresh()}
         hide={type === "All" ? [] : ["persontypes", ...formHide([newType])]} fixed={type === "All" ? undefined : { amp_persontypes: String(choiceValue("persontype", newType)) }}
-        extraValidate={(vals) => (nameTaken(String(vals.name ?? ""), String(vals.email ?? "")) ? "This person already exists. Open them in the All tab and add the type instead." : undefined)} />}
+        extraValidate={(vals) => (nameTaken(String(vals.name ?? ""), String(vals.email ?? "")) ? "This person already exists. Open them in the All tab and add the type instead."
+          : vals.photourl && !isSharePointLink(vals.photourl) ? `Photo: ${SHAREPOINT_MSG}` : undefined)} />}
 
       <Dialog open={!!review} onOpenChange={(_, d) => !d.open && setReview(null)}>
         <DialogSurface style={{ maxWidth: 820, width: "95vw" }}>

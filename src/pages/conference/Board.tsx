@@ -31,8 +31,11 @@ function CreateConferenceDialog({ partner, yes, onClose }: { partner: Rec; yes: 
   const country = (choiceLabel("country", partner.amp_country) || "Egypt") as "Egypt" | "KSA";
   const [f, setF] = useState<NewConference>({ name: "", country, city: partner.amp_city ?? "", currency: COUNTRY_CURRENCY[country], days: [] });
   const [specialty, setSpecialty] = useState<{ id: string; name: string } | null>(lid(partner, "specialtyid") ? { id: lid(partner, "specialtyid")!, name: lname(partner, "specialtyid") } : null);
+  // R1: the conference is created from one primary board member (the person the contract is made with); defaults to the partner's doctor / contact person
+  const [primary, setPrimary] = useState<{ id: string; name: string } | null>(lid(partner, "personid") ? { id: lid(partner, "personid")!, name: lname(partner, "personid") } : null);
+  const primaryField = useMemo(() => field("program", "primaryboardmemberid"), []);
   const save = () => run(async () => {
-    const id = await createConference(s, ref!, partner, yes, { ...f, specialtyId: specialty?.id });
+    const id = await createConference(s, ref!, partner, yes, { ...f, specialtyId: specialty?.id, primaryBoardMemberId: primary?.id });
     await refresh();
     onClose();
     nav(`/conferences/${id}`);
@@ -44,7 +47,7 @@ function CreateConferenceDialog({ partner, yes, onClose }: { partner: Rec; yes: 
           <DialogTitle>Create conference with {partner.amp_name}</DialogTitle>
           <DialogContent>
             <Text block style={{ marginBottom: 12 }}>
-              Creates the conference, its 13 stages (Board completed), the marketing plan, and loads every sponsor from earlier conferences as Not contacted.
+              Creates the conference and its 13 stages (Board completed; Speakers, Program and Workshops open together), and loads the sponsors whose specialty matches as potential clients.
             </Text>
             <div className={st.formGrid}>
               <Field label="Conference name" required className={st.full}><Input value={f.name} onChange={(_, d) => setF({ ...f, name: d.value })} /></Field>
@@ -62,7 +65,10 @@ function CreateConferenceDialog({ partner, yes, onClose }: { partner: Rec; yes: 
                 </Dropdown>
               </Field>
               <Field label="City"><Input value={f.city} onChange={(_, d) => setF({ ...f, city: d.value })} /></Field>
-              <Field label="Category / specialty"><FieldInput f={field("program", "specialtyid")} value={specialty} onChange={setSpecialty} /></Field>
+              <Field label="Primary board member" required hint="The person the contract is made with. Secondary board members are added later in Stage 1.">
+                <FieldInput f={primaryField} value={primary} onChange={setPrimary} />
+              </Field>
+              <Field label="Category / specialty" hint="Sponsors from earlier conferences with this specialty are suggested."><FieldInput f={field("program", "specialtyid")} value={specialty} onChange={setSpecialty} /></Field>
               <Field label="Target capacity" hint="Used for catering, badges and production; never blocks a registration.">
                 <Input type="number" value={f.targetcapacity?.toString() ?? ""} onChange={(_, d) => setF({ ...f, targetcapacity: d.value ? Number(d.value) : undefined })} />
               </Field>

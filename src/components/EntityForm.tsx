@@ -156,7 +156,7 @@ function ListLookup({ field, value, onChange, disabled, filterRecords }: { field
 }
 
 // ---- Single field --------------------------------------------------------------
-export function FieldInput({ f, value, onChange, disabled, lookupFilter }: { f: Field; value: Val; onChange: (v: Val) => void; disabled?: boolean; lookupFilter?: (r: Rec) => boolean }) {
+export function FieldInput({ f, value, onChange, disabled, lookupFilter, choiceFilter }: { f: Field; value: Val; onChange: (v: Val) => void; disabled?: boolean; lookupFilter?: (r: Rec) => boolean; choiceFilter?: (label: string) => boolean }) {
   switch (f.type) {
     case "memo": return <Textarea disabled={disabled} value={value} onChange={(_, d) => onChange(d.value)} resize="vertical" rows={3} />;
     case "int": case "dec": case "money":
@@ -166,7 +166,7 @@ export function FieldInput({ f, value, onChange, disabled, lookupFilter }: { f: 
     case "bool": return <Switch disabled={disabled} checked={!!value} onChange={(_, d) => onChange(d.checked)} label={value ? "Yes" : "No"} />;
     case "auto": return <Input disabled value={value || "(assigned on save)"} />;
     case "choice": {
-      const opts = choiceOptions(f.opts.set!);
+      const opts = choiceOptions(f.opts.set!).filter((o) => !choiceFilter || choiceFilter(o.label) || o.value === value);
       return (
         <Dropdown disabled={disabled} placeholder="Select…" value={choiceLabel(f.opts.set!, value)} selectedOptions={value != null ? [String(value)] : []}
           onOptionSelect={(_, d) => onChange(d.optionValue ? Number(d.optionValue) : null)}>
@@ -209,6 +209,10 @@ export interface EntityFormProps {
   extraValidate?: (vals: Record<string, Val>) => string | undefined;
   /** Filter lookup options; receives the current form values so lookups can depend on each other. */
   lookupFilters?: Record<string, (r: Rec, vals: Record<string, any>) => boolean>;
+  /** Limit the values a choice field offers (by label); the record's current value always stays visible. */
+  choiceFilters?: Record<string, (label: string) => boolean>;
+  /** Person lookups: override the Person Types offered (and given to a quick-added person), e.g. { personid: "Speaker" }. */
+  ptypes?: Record<string, string>;
   onSaved?: (r: Rec) => void;
   onCancel?: () => void;
   submitLabel?: string;
@@ -218,18 +222,18 @@ export interface EntityFormProps {
   submit?: (payload: Rec) => Promise<Rec | void>;
 }
 
-export function useFormFields(table: TableName, only?: string[], hide?: string[], labels?: Record<string, string>, required?: string[]) {
+export function useFormFields(table: TableName, only?: string[], hide?: string[], labels?: Record<string, string>, required?: string[], ptypes?: Record<string, string>) {
   return useMemo(() => {
     const all = tableFields(table);
     let fs = only ? (only.map((n) => all.find((f) => f.short === n)).filter(Boolean) as Field[]) : all.filter((f) => !(f.short === "programid" && f.opts.parental) && f.short !== "recordstatus");
     if (hide) fs = fs.filter((f) => !hide.includes(f.short));
-    return fs.map((f) => ({ ...f, label: labels?.[f.short] ?? f.label, opts: { ...f.opts, req: f.opts.req || required?.includes(f.short) } }));
-  }, [table, only?.join(), hide?.join(), JSON.stringify(labels), required?.join()]);
+    return fs.map((f) => ({ ...f, label: labels?.[f.short] ?? f.label, opts: { ...f.opts, req: f.opts.req || required?.includes(f.short), ...(ptypes?.[f.short] ? { ptype: ptypes[f.short] } : {}) } }));
+  }, [table, only?.join(), hide?.join(), JSON.stringify(labels), required?.join(), JSON.stringify(ptypes)]);
 }
 
 export function EntityForm(p: EntityFormProps) {
   const s = useStyles();
-  const fs = useFormFields(p.table, p.only, p.hide, p.labels, p.required);
+  const fs = useFormFields(p.table, p.only, p.hide, p.labels, p.required, p.ptypes);
   const init = useMemo(() => Object.fromEntries(fs.map((f) => [f.short, initialValue(f, p.record)])), [fs, p.record]);
   const [vals, setVals] = useState<Record<string, Val>>(init);
   useEffect(() => setVals(init), [init]);
@@ -262,6 +266,7 @@ export function EntityForm(p: EntityFormProps) {
   const field = (f: Field) => (
     <FField key={f.short} label={f.label} required={!!f.opts.req && f.type !== "bool"} className={f.type === "memo" ? s.full : undefined}>
       <FieldInput f={f} value={vals[f.short]} disabled={ro(f) || busy} lookupFilter={p.lookupFilters?.[f.short] ? (r) => p.lookupFilters![f.short](r, vals) : undefined}
+        choiceFilter={p.choiceFilters?.[f.short]}
         onChange={(nv) => { setVals((o) => ({ ...o, [f.short]: nv })); if (err) setErr(undefined); }} />
     </FField>
   );

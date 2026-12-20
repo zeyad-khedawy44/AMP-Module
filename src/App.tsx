@@ -19,6 +19,7 @@ import { PlanPage } from "./pages/Plan";
 import { PlannerPage } from "./pages/Planner";
 import { ProfilePage } from "./pages/Profile";
 import { ProgramsPage } from "./pages/Programs";
+import { LocationsPage, MasterProgramsPage } from "./pages/MasterPrograms";
 import { ProgramWorkspacePage } from "./pages/ProgramWorkspace";
 import { ReportsPage } from "./pages/Reports";
 import { SchedulePage } from "./pages/Schedule";
@@ -26,6 +27,7 @@ import { SearchPage } from "./pages/Search";
 import { TasksPage } from "./pages/Tasks";
 import { TrainingPage } from "./pages/Training";
 import { BoardPage } from "./pages/conference/Board";
+import { FollowUpsPage } from "./pages/conference/FollowUps";
 import { BudgetPage } from "./pages/conference/Budget";
 import { ConferencesPage, ConferenceWorkspacePage } from "./pages/conference/Conferences";
 import { ConfReportsPage } from "./pages/conference/ConfReports";
@@ -62,6 +64,8 @@ function Routed({ session }: { session: Session }) {
             <Route path="planner" element={<PlannerPage />} />
             <Route path="programs" element={<ProgramsPage />} />
             <Route path="programs/:id" element={<ProgramWorkspacePage />} />
+            <Route path="masterprograms" element={<MasterProgramsPage />} />
+            <Route path="locations" element={<LocationsPage />} />
             <Route path="people" element={<PeoplePage />} />
             <Route path="people/:id" element={<PersonDetailPage />} />
             <Route path="venues" element={<VenuesPage />} />
@@ -80,6 +84,7 @@ function Routed({ session }: { session: Session }) {
             <Route path="conferences" element={<ConferencesPage />} />
             <Route path="conferences/:id" element={<ConferenceWorkspacePage />} />
             <Route path="conf/board" element={<BoardPage />} />
+            <Route path="conf/followups" element={<FollowUpsPage />} />
             <Route path="conf/registration" element={<RegistrationPage />} />
             <Route path="conf/scanner" element={<ScannerPage />} />
             <Route path="conf/budget" element={<BudgetPage />} />

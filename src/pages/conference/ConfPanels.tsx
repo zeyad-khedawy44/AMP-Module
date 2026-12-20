@@ -1,26 +1,28 @@
-// Panels of the conference workspace, one per stage (CLAUDE.md §3.3, §4).
+// Panels of the conference workspace, one per stage (CLAUDE.md §3.3, §4; review of Recording 1: R1–R14).
 import {
-  Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dropdown, Field, Input, Option, Switch, Text, tokens,
+  Badge, Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dropdown, Field, Input, Option, Switch, Text, Textarea, tokens,
 } from "@fluentui/react-components";
+import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { MarketingStudioMonitor } from "../../components/MarketingStudio";
 import { RecordLink } from "../Details";
 import { DataTable } from "../../components/DataTable";
-import { EntityDialog, EntityForm } from "../../components/EntityForm";
+import { EntityDialog, EntityForm, FieldInput, type EntityFormProps } from "../../components/EntityForm";
 import { Section, Stat, StatusBadge, fmtDate, fmtDateTime, useAction } from "../../components/ui";
 import { PRODUCTION_CATEGORIES } from "../../lib/conference/config";
 import {
-  agreeVenue, boothProblems, childFixed, createVenueOption, computeTotals, ensurePermitFeeLine, isProductionLine, lineDone, mdName, money,
-  parseSockets, permitOf, setPermitStatus, agreedVenue, type Booth, type ConfBundle,
+  addPotentialSponsors, agreeVenue, boothProblems, canValidateFinance, childFixed, createVenueOption, computeTotals, ensurePermitFeeLine, ensurePersonType,
+  financeCheckSponsorship, isBoardRow, isProductionLine, isRemoved, isSharePointLink, isSpeakerRole, lineDone, mdName, money, paidByCurrency,
+  parseSockets, permitOf, removeSpeaker, setPermitStatus, agreedVenue, sponsorHistory, stageDocTypes, SHAREPOINT_MSG, type Booth, type ConfBundle, type SponsorHistory,
 } from "../../lib/conference/engine";
 import { closingReportHtml, downloadHtml, printHtml } from "../../lib/conference/print";
-import { create, update } from "../../lib/dv";
+import { create, remove, update } from "../../lib/dv";
 import { useRefreshAll } from "../../lib/hooks";
-import { bind, C, choiceLabel, lid, lname, type Rec } from "../../lib/model";
+import { bind, C, choiceLabel, field, lid, lname, type Rec } from "../../lib/model";
 import { useSession } from "../../lib/session";
 import { ActivityDialog, ActivityList } from "../../components/Activity";
-import { Crud, KV, useFeature } from "./common";
+import { Crud, KV, useConfRef, useConfSettings, useFeature } from "./common";
 
 export interface PanelProps { cb: ConfBundle; seq: number; canEdit: boolean }
 
@@ -28,78 +30,198 @@ const lbl = (set: string, v: unknown) => choiceLabel(set, v as number);
 const stageDefId = (cb: ConfBundle, seq: number) => lid(cb.stages.find((s) => s.seq === seq), "stagedefinitionid");
 const ofProgram = (cb: ConfBundle) => (r: Rec) => lid(r, "programid") === cb.program.amp_programid;
 const nameFrom = (k: string) => (p: Rec, vals: Record<string, any>) => ({ ...p, amp_name: p.amp_name ?? (vals[k]?.name || vals[k] || undefined) });
+const grid = (min = 180) => ({ display: "grid", gridTemplateColumns: `repeat(auto-fit, minmax(min(${min}px, 100%), 1fr))`, gap: 12 }) as const;
+const spLink = (v: unknown) => (v ? <a href={String(v)} target="_blank" rel="noreferrer">Open</a> : "");
+/** A SharePoint link field is optional, but when filled it must be a SharePoint link. */
+const spCheck = (v: unknown) => (v && !isSharePointLink(v) ? SHAREPOINT_MSG : undefined);
 
+/** Small confirmation dialog for deleting a row. */
+function ConfirmDialog({ text, onConfirm, onClose }: { text: string; onConfirm: () => Promise<void>; onClose: () => void }) {
+  const { busy, run } = useAction();
+  return (
+    <Dialog open onOpenChange={(_, d) => !d.open && onClose()}>
+      <DialogSurface style={{ maxWidth: 480 }}>
+        <DialogBody>
+          <DialogTitle>Please confirm</DialogTitle>
+          <DialogContent><Text>{text}</Text></DialogContent>
+          <DialogActions>
+            <Button onClick={onClose} disabled={busy}>Cancel</Button>
+            <Button appearance="primary" disabled={busy} onClick={() => run(async () => { await onConfirm(); onClose(); }, "Removed")}>Remove</Button>
+          </DialogActions>
+        </DialogBody>
+      </DialogSurface>
+    </Dialog>
+  );
+}
 
-// ---- Documents of a stage (links to files in the program's SharePoint folder) ----------------
-const STAGE_DOC_TYPES: Record<number, string[]> = {
-  1: ["Partner contract"], 5: ["Accreditation certificate"], 6: ["Sponsor contract", "Invoice", "Payment receipt"], 7: ["Badge template", "Certificate template"],
-  8: ["Vendor contract", "Quotation"], 9: ["Licence"], 10: ["Quotation", "Purchase order", "Invoice"], 11: ["Floor plan"], 13: ["Closing report", "Invoice", "Payment receipt"],
-};
+// ---- Documents of a stage (SharePoint links; types limited per stage, R6) ----------------------
 export function StageDocs({ cb, seq, canEdit }: PanelProps) {
+  const { ref } = useConfRef();
   const def = stageDefId(cb, seq);
   const rows = cb.documents.filter((d) => lid(d, "stagedefinitionid") === def);
-  const types = STAGE_DOC_TYPES[seq];
+  const types = stageDocTypes(ref?.stages.find((d) => d.amp_stagedefinitionid === def), seq);
   return (
-    <Crud title="Documents" table="document" rows={rows} canEdit={canEdit} addLabel="Add document" empty="No documents for this stage."
+    <Crud title="Documents" table="document" rows={rows} canEdit={canEdit} addLabel="Add document" empty="No documents for this stage." filterKey={`docs:${seq}`}
       columns={[
         { key: "n", label: "Document", render: (r) => <a href={r.amp_url} target="_blank" rel="noreferrer">{r.amp_name}</a> },
         { key: "t", label: "Type", render: (r) => lbl("documenttype", r.amp_documenttype) },
         { key: "d", label: "Added", render: (r) => fmtDateTime(r.createdon) },
       ]}
       form={{
-        only: ["name", "documenttype", "url", "notes"], labels: { url: "Link to the file (SharePoint)" },
+        only: ["name", "documenttype", "url", "notes"], labels: { url: "SharePoint link to the file" },
+        choiceFilters: { documenttype: (l) => types.includes(l) },
         fixed: { ...bind("programid", "program", cb.program.amp_programid), ...(def ? bind("stagedefinitionid", "stagedefinition", def) : {}),
           ...(seq === 1 && cb.partner ? bind("partnerid", "partner", cb.partner.amp_partnerid) : {}) },
-        extraValidate: (v) => (types && v.documenttype != null && !types.includes(lbl("documenttype", v.documenttype)) && !["Other"].includes(lbl("documenttype", v.documenttype))
-          ? `For this stage choose: ${types.join(", ")} or Other.` : undefined),
+        extraValidate: (v) => (v.documenttype != null && !types.includes(lbl("documenttype", v.documenttype))
+          ? `For this stage choose: ${types.join(", ")}.` : !isSharePointLink(v.url) ? SHAREPOINT_MSG : undefined),
       }} />
   );
 }
 
-// ---- 1 Board ---------------------------------------------------------------------
-function BoardPanel({ cb }: PanelProps) {
+// ---- 1 Board: partner, primary board member, secondary board members (R1) ---------------------------
+function BoardPanel({ cb, canEdit }: PanelProps) {
   const p = cb.partner;
+  const refresh = useRefreshAll();
+  const [removing, setRemoving] = useState<Rec | null>(null);
+  const [editing, setEditing] = useState<Rec | null>(null);
   const visits = cb.visits.filter((v) => lid(v, "partnerid"));
+  const board = cb.faculty.filter(isBoardRow);
+  const primary = lid(cb.program, "primaryboardmemberid");
   return (
-    <Section title="Partner">
-      {p ? (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(180px, 100%), 1fr))", gap: 12 }}>
-          <KV label="Partner" value={p.amp_name} /><KV label="Type" value={lname(p, "partnertypeid")} />
-          <KV label="Contact person" value={p.amp_contactperson} /><KV label="Country" value={lbl("country", p.amp_country)} />
-          <KV label="Partner share" value={cb.program.amp_partnersharepercent != null ? `${cb.program.amp_partnersharepercent}%` : money(cb.program, cb.program.amp_partnershareamount)} />
+    <>
+      <Section title="Partner">
+        {p ? (
+          <div style={grid()}>
+            <KV label="Partner" value={p.amp_name} /><KV label="Type" value={lname(p, "partnertypeid")} />
+            <KV label="Contact person" value={p.amp_contactperson} /><KV label="Country" value={lbl("country", p.amp_country)} />
+            <KV label="Partner share" value={cb.program.amp_partnersharepercent != null ? `${cb.program.amp_partnersharepercent}%` : money(cb.program, cb.program.amp_partnershareamount)} />
+          </div>
+        ) : <Text>No partner linked.</Text>}
+        <ActivityList visits={visits} />
+      </Section>
+      <Section title="Primary board member">
+        <Text size={200}>The person the contract is made with. Their name, title, bio and photo live in People and are reused in every conference.</Text>
+        <div style={grid()}>
+          <KV label="Primary board member" value={primary ? <RecordLink to={`/people/${primary}`}>{lname(cb.program, "primaryboardmemberid")}</RecordLink> : "Not set"} />
         </div>
-      ) : <Text>No partner linked.</Text>}
-      <ActivityList visits={visits} />
-    </Section>
+        {canEdit && (
+          <EntityForm table="program" record={cb.program} only={["primaryboardmemberid"]} required={["primaryboardmemberid"]}
+            labels={{ primaryboardmemberid: "Change the primary board member" }} ptypes={{ primaryboardmemberid: "Board member|Doctor|Partner" }}
+            extraValidate={(v) => (v.primaryboardmemberid && board.some((b) => lid(b, "personid") === v.primaryboardmemberid.id) ? "This person is already a secondary board member; remove them there first." : undefined)}
+            submit={async (payload) => { const r = await update("program", cb.program.amp_programid, payload); const id = /\(([^)]+)\)/.exec(String(payload["amp_primaryboardmemberid@odata.bind"] ?? ""))?.[1]; if (id) await ensurePersonType(id, "Board member"); return r; }}
+            onSaved={() => refresh()} />
+        )}
+      </Section>
+      <Crud title={`Secondary board members (${board.length})`} table="programinstructor" rows={board} canEdit={canEdit} addLabel="Add board member" filterKey="board" onRow={setEditing}
+        empty="No secondary board members. They are optional: add the vice president, secretary and others here."
+        columns={[
+          { key: "n", label: "Person", render: (r) => <RecordLink to={lid(r, "personid") && `/people/${lid(r, "personid")}`}>{lname(r, "personid") || r.amp_name}</RecordLink> },
+          { key: "p", label: "Position", render: (r) => r.amp_boardposition ?? "" },
+          { key: "t", label: "Needs travel", render: (r) => (r.amp_needstravel ? "Yes" : "") },
+          ...(canEdit ? [{ key: "x", label: "", render: (r: Rec) => <Button size="small" onClick={(e) => { e.stopPropagation(); setRemoving(r); }}>Remove</Button> }] : []),
+        ]}
+        form={{
+          only: ["personid", "boardposition", "needstravel"], required: ["boardposition"],
+          labels: { personid: "Person (from People, or ＋ Add new)", boardposition: "Position (e.g. Vice president, Secretary)" },
+          ptypes: { personid: "Board member|Doctor|Partner" },
+          extraValidate: (v) => (v.personid && (cb.faculty.some((f) => lid(f, "personid") === v.personid.id) || v.personid.id === primary)
+            ? "This person is already on the conference." : undefined),
+          fixed: { ...childFixed(cb.program), amp_role: C("facultyrole", "Board member"), amp_confirmationstatus: C("confirmationstatus", "Confirmed") },
+          transform: (pl, v) => (v.personid ? { ...pl, amp_name: `${v.personid.name} · Board member` } : pl),
+          submit: async (payload) => {
+            const r = await create("programinstructor", payload);
+            const id = /\(([^)]+)\)/.exec(String(payload["amp_personid@odata.bind"] ?? ""))?.[1];
+            if (id) await ensurePersonType(id, "Board member");
+            await ensureGuest(cb, payload);
+            return r;
+          },
+        }} />
+      <EntityDialog open={!!editing} title={lname(editing ?? {}, "personid") || "Board member"} table="programinstructor" record={editing ?? undefined}
+        only={["boardposition", "needstravel"]} required={["boardposition"]} readOnly={!canEdit} labels={{ boardposition: "Position" }}
+        submit={async (payload) => { const r = await update("programinstructor", editing!.amp_programinstructorid, payload); await ensureGuest(cb, { ...editing, ...payload }); return r; }}
+        onClose={() => setEditing(null)} onSaved={() => refresh()} />
+      {removing && <ConfirmDialog text={`Remove ${lname(removing, "personid") || removing.amp_name} from the board of this conference?`}
+        onConfirm={async () => { await remove("programinstructor", removing.amp_programinstructorid); await refresh(); }} onClose={() => setRemoving(null)} />}
+    </>
   );
 }
 
-// ---- 2 Speakers ------------------------------------------------------------------
+// ---- 2 Speakers (R4) -----------------------------------------------------------------
+function RemoveSpeakerDialog({ cb, row, onClose }: { cb: ConfBundle; row: Rec; onClose: () => void }) {
+  const s = useSession();
+  const refresh = useRefreshAll();
+  const { busy, run } = useAction();
+  const [reason, setReason] = useState("");
+  const [rep, setRep] = useState<{ id: string; name: string } | null>(null);
+  const repField = useMemo(() => ({ ...field("programinstructor", "personid"), label: "Replacement (optional)", opts: { ...field("programinstructor", "personid").opts, ptype: "Speaker|Chair / Moderator|Instructor|Doctor" } }), []);
+  const name = lname(row, "personid") || row.amp_name;
+  return (
+    <Dialog open onOpenChange={(_, d) => !d.open && onClose()}>
+      <DialogSurface style={{ maxWidth: 620, width: "95vw" }}>
+        <DialogBody>
+          <DialogTitle>Remove {name}</DialogTitle>
+          <DialogContent>
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <Text>The speaker stays on the list as Removed, with the reason, so the history is kept. Sessions they were on are flagged in the Program stage until you choose a new speaker.</Text>
+              <Field label="Reason for removal" required><Textarea value={reason} onChange={(_, d) => setReason(d.value)} rows={3} /></Field>
+              <Field label={repField.label} hint="The replacement is invited and must confirm like any other speaker.">
+                <FieldInput f={repField} value={rep} onChange={setRep} lookupFilter={(r) => !cb.faculty.some((f) => lid(f, "personid") === r.amp_personid)} />
+              </Field>
+            </div>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={onClose} disabled={busy}>Cancel</Button>
+            <Button appearance="primary" disabled={busy} onClick={() => run(async () => { await removeSpeaker(s, cb, row, reason, rep?.id); await refresh(); onClose(); }, rep ? "Speaker removed and replacement invited" : "Speaker removed")}>Remove speaker</Button>
+          </DialogActions>
+        </DialogBody>
+      </DialogSurface>
+    </Dialog>
+  );
+}
+
 function FacultyDialog({ cb, row, canEdit, onClose }: { cb: ConfBundle; row: Rec; canEdit: boolean; onClose: () => void }) {
   const [logging, setLogging] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const refresh = useRefreshAll();
+  const removed = isRemoved(row);
+  const replaces = cb.faculty.find((f) => f.amp_programinstructorid === lid(row, "replacesid"));
+  const replacedBy = cb.faculty.find((f) => lid(f, "replacesid") === row.amp_programinstructorid);
   return (
     <>
     <Dialog open onOpenChange={(_, d) => !d.open && onClose()}>
       <DialogSurface style={{ maxWidth: 900, width: "95vw" }}>
         <DialogBody>
-          <DialogTitle>{row.amp_name}</DialogTitle>
+          <DialogTitle>{lname(row, "personid") || row.amp_name} <StatusBadge value={lbl("confirmationstatus", row.amp_confirmationstatus)} /></DialogTitle>
           <DialogContent>
-            <EntityForm table="programinstructor" record={row} only={["role", "confirmationstatus", "workshopid", "needstravel", "fee"]} readOnly={!canEdit || ["confirmationstatus"]}
-              lookupFilters={{ workshopid: ofProgram(cb) }}
+            {(removed || replaces || replacedBy) && (
+              <div style={{ ...grid(), marginBottom: 12 }}>
+                {removed && <KV label="Removed on" value={fmtDateTime(row.amp_removedon)} />}
+                {removed && <KV label="Removed by" value={lname(row, "removedbyid")} />}
+                {removed && <KV label="Reason" value={row.amp_removalreason} />}
+                {replaces && <KV label="Replaces" value={lname(replaces, "personid") || replaces.amp_name} />}
+                {replacedBy && <KV label="Replaced by" value={lname(replacedBy, "personid") || replacedBy.amp_name} />}
+              </div>
+            )}
+            <EntityForm table="programinstructor" record={row} only={["role", "confirmationstatus", "workshopid", "needstravel", "fee"]} readOnly={!canEdit || removed || ["confirmationstatus"]}
+              lookupFilters={{ workshopid: ofProgram(cb) }} choiceFilters={{ role: (l) => !["Instructor", "Board member"].includes(l) }}
               submit={async (payload) => { const r = await update("programinstructor", row.amp_programinstructorid, payload); await ensureGuest(cb, { ...row, ...payload }); return r; }}
               onSaved={() => refresh()} />
             <div style={{ height: 12 }} />
-            <Section title="Activities" actions={canEdit && <Button size="small" onClick={() => setLogging(true)}>Log activity</Button>}>
+            <Section title="Activities" actions={canEdit && !removed && <Button size="small" onClick={() => setLogging(true)}>Log activity</Button>}>
+              <Text size={200}>The outcome of an activity sets the status: Yes = Confirmed, No = Declined, Follow-up = In discussion.</Text>
               <ActivityList visits={cb.visits.filter((v) => lid(v, "programinstructorid") === row.amp_programinstructorid)} />
             </Section>
           </DialogContent>
-          <DialogActions><Button onClick={onClose}>Close</Button></DialogActions>
+          <DialogActions>
+            {canEdit && !removed && <Button onClick={() => setRemoving(true)}>Remove from conference</Button>}
+            <Button onClick={onClose}>Close</Button>
+          </DialogActions>
         </DialogBody>
       </DialogSurface>
     </Dialog>
       <ActivityDialog open={logging} onClose={() => setLogging(false)} program={cb.program} regarding={{ kind: "faculty", id: row.amp_programinstructorid }}
-        title={`Activity with ${row.amp_name}`} onLogged={() => onClose()} />
+        title={`Activity with ${lname(row, "personid") || row.amp_name}`} onLogged={() => onClose()} />
+      {removing && <RemoveSpeakerDialog cb={cb} row={row} onClose={() => { setRemoving(false); onClose(); }} />}
     </>
   );
 }
@@ -117,120 +239,209 @@ async function ensureGuest(cb: ConfBundle, row: Rec) {
   });
 }
 
+/** Invite form for a speaker: from People, or ＋ Add new speaker (saved to People automatically). */
+const speakerForm = (cb: ConfBundle, workshopId?: string): Omit<EntityFormProps, "table" | "record"> => ({
+  only: ["personid", "role", ...(workshopId ? [] : ["workshopid"]), "needstravel", "fee"], required: ["role"],
+  labels: { personid: "Person (from People, or ＋ Add new speaker)" },
+  ptypes: { personid: "Speaker|Chair / Moderator|Instructor|Doctor" },
+  lookupFilters: { workshopid: ofProgram(cb) },
+  choiceFilters: { role: (l) => !["Instructor", "Board member"].includes(l) },
+  extraValidate: (v) => (v.personid && (cb.faculty.some((f) => lid(f, "personid") === v.personid.id) || v.personid.id === lid(cb.program, "primaryboardmemberid"))
+    ? "This person is already on the conference. Open them in Speakers to change their role or workshop." : undefined),
+  fixed: { ...childFixed(cb.program), amp_confirmationstatus: C("confirmationstatus", "Invited"), ...(workshopId ? bind("workshopid", "workshop", workshopId) : {}) },
+  transform: (p, v) => ({ ...p, amp_name: `${v.personid?.name ?? "Person"} · ${lbl("facultyrole", v.role) || "Speaker"}` }),
+  submit: async (payload) => {
+    const r = await create("programinstructor", payload);
+    const id = /\(([^)]+)\)/.exec(String(payload["amp_personid@odata.bind"] ?? ""))?.[1];
+    if (id) await ensurePersonType(id, "Speaker");
+    await ensureGuest(cb, payload);
+    return r;
+  },
+});
+
+const SPEAKER_STATUSES = ["Invited", "In discussion", "Confirmed", "Declined"] as const;
 function SpeakersPanel({ cb, canEdit }: PanelProps) {
   const [open, setOpen] = useState<Rec | null>(null);
-  const [newPerson, setNewPerson] = useState(false);
-  const refresh = useRefreshAll();
-  const counts = ["Invited", "In discussion", "Confirmed", "Declined"].map((k) => [k, cb.faculty.filter((f) => lbl("confirmationstatus", f.amp_confirmationstatus) === k).length] as const);
+  const speakers = cb.faculty.filter(isSpeakerRole);
+  const rows = [...speakers].sort((a, b) => Number(isRemoved(a)) - Number(isRemoved(b)));
+  const count = (k: string) => speakers.filter((f) => lbl("confirmationstatus", f.amp_confirmationstatus) === k).length;
   return (
     <>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(160px, 100%), 1fr))", gap: 12 }}>
-        {counts.map(([k, n]) => <Stat key={k} label={k} value={n} tone={k === "Confirmed" ? "success" : k === "Declined" ? "danger" : undefined} />)}
+      <div style={grid(150)}>
+        {SPEAKER_STATUSES.map((k) => <Stat key={k} label={k} value={count(k)} tone={k === "Confirmed" ? "success" : k === "Declined" ? "danger" : undefined} />)}
+        <Stat label="Removed" value={count("Removed")} hint="Kept with the reason" />
       </div>
-      <Crud title="Speakers and board" table="programinstructor" rows={cb.faculty} canEdit={canEdit} addLabel="Invite person" onRow={setOpen}
+      <Crud title="Speakers" table="programinstructor" rows={rows} canEdit={canEdit} addLabel="Invite speaker" onRow={setOpen} filterKey="speakers"
         search={(r) => [lname(r, "personid"), r.amp_name].join(" ")}
         filters={[
           { key: "role", label: "Role", value: (r) => lbl("facultyrole", r.amp_role) },
-          { key: "status", label: "Status", value: (r) => lbl("confirmationstatus", r.amp_confirmationstatus) },
+          { key: "status", label: "Status", value: (r) => lbl("confirmationstatus", r.amp_confirmationstatus), order: [...SPEAKER_STATUSES, "Removed"] },
           { key: "ws", label: "Workshop", value: (r) => lname(r, "workshopid") || "Main conference" },
           { key: "travel", label: "Travel", value: (r) => (r.amp_needstravel ? "Needs travel" : "No travel") },
         ]}
-        actions={canEdit && <Button size="small" onClick={() => setNewPerson(true)}>New person</Button>}
-        empty="No speakers yet. Invite people from People."
+        empty="No speakers yet. Invite people from People, or add a new speaker from the picker."
         columns={[
-          { key: "n", label: "Person", render: (r) => <RecordLink to={lid(r, "personid") && `/people/${lid(r, "personid")}`}>{lname(r, "personid") || r.amp_name}</RecordLink> },
+          { key: "n", label: "Person", render: (r) => <span style={isRemoved(r) ? { textDecoration: "line-through", color: tokens.colorNeutralForeground3 } : undefined}><RecordLink to={lid(r, "personid") && `/people/${lid(r, "personid")}`}>{lname(r, "personid") || r.amp_name}</RecordLink></span> },
           { key: "r", label: "Role", render: (r) => lbl("facultyrole", r.amp_role) },
           { key: "s", label: "Status", render: (r) => <StatusBadge value={lbl("confirmationstatus", r.amp_confirmationstatus)} /> },
           { key: "w", label: "Workshop", render: (r) => lname(r, "workshopid") },
+          { key: "x", label: "Replaces / reason", render: (r) => (isRemoved(r) ? r.amp_removalreason ?? "" : lname(r, "replacesid") ? `Replaces ${String(lname(r, "replacesid")).split(" · ")[0]}` : "") },
           { key: "t", label: "Needs travel", render: (r) => (r.amp_needstravel ? "Yes" : "") },
           { key: "f", label: "Fee", render: (r) => (r.amp_fee ? money(cb.program, r.amp_fee) : "") },
         ]}
-        form={{
-          only: ["personid", "role", "workshopid", "needstravel", "fee"], required: ["role"],
-          labels: { personid: "Person (from People)" },
-          lookupFilters: { workshopid: ofProgram(cb) },
-          extraValidate: (v) => (v.personid && cb.faculty.some((f) => lid(f, "personid") === v.personid.id) ? "This person is already on the conference." : undefined),
-          fixed: { ...childFixed(cb.program), amp_confirmationstatus: C("confirmationstatus", "Invited") },
-          transform: (p, v) => ({ ...p, amp_name: `${v.personid?.name ?? "Person"} · ${lbl("facultyrole", v.role) || "Speaker"}` }),
-          submit: async (payload) => { const r = await create("programinstructor", payload); await ensureGuest(cb, payload); return r; },
-        }} />
+        form={speakerForm(cb)} />
       {open && <FacultyDialog cb={cb} row={open} canEdit={canEdit} onClose={() => setOpen(null)} />}
-      <EntityDialog open={newPerson} title="New speaker" table="person" only={["name", "title", "organization", "email", "phone", "specialtyid"]}
-        fixed={{ amp_persontypes: String(C("persontype", "Speaker")) }}
-        onClose={() => setNewPerson(false)} onSaved={() => refresh()} />
     </>
   );
 }
 
-// ---- 3 Program (agenda) ---------------------------------------------------------------
+// ---- 3 Program (agenda); runs side by side with Speakers (R5) -------------------------------------------
+const timeOf = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "");
+const sessionForm = (cb: ConfBundle, workshopId?: string): Omit<EntityFormProps, "table" | "record"> => ({
+  only: ["name", "eventdayid", "start", "end", "sessiontypeid", "hall", "programinstructorid", ...(workshopId ? [] : ["workshopid"])],
+  required: ["name"],
+  labels: { name: "Session / topic", programinstructorid: "Speaker (confirmed only; can be added later)" },
+  lookupFilters: {
+    eventdayid: ofProgram(cb), workshopid: ofProgram(cb),
+    programinstructorid: (r) => ofProgram(cb)(r) && lbl("confirmationstatus", r.amp_confirmationstatus) === "Confirmed" && !isBoardRow(r),
+  },
+  extraValidate: (v) => (v.start && v.end && v.end < v.start ? "End time cannot be before start time." : undefined),
+  fixed: { ...bind("programid", "program", cb.program.amp_programid), amp_sessionstatus: C("sessionstatus", "Scheduled"), ...(workshopId ? bind("workshopid", "workshop", workshopId) : {}) },
+});
+const sessionColumns = (cb: ConfBundle, withWorkshop = true) => {
+  const dayOf = (r: Rec) => cb.eventdays.find((d) => d.amp_eventdayid === lid(r, "eventdayid"));
+  const removed = new Set(cb.faculty.filter(isRemoved).map((x) => x.amp_programinstructorid));
+  return [
+    { key: "d", label: "Day", render: (r: Rec) => (dayOf(r) ? `${dayOf(r)!.amp_label ?? ""} ${fmtDate(String(dayOf(r)!.amp_date).slice(0, 10))}` : "—") },
+    { key: "t", label: "Time", render: (r: Rec) => `${timeOf(r.amp_start)}–${timeOf(r.amp_end)}` },
+    { key: "n", label: "Session", render: (r: Rec) => r.amp_name },
+    { key: "y", label: "Type", render: (r: Rec) => lname(r, "sessiontypeid") },
+    { key: "h", label: "Hall", render: (r: Rec) => r.amp_hall ?? "" },
+    { key: "s", label: "Speaker", render: (r: Rec) => (removed.has(lid(r, "programinstructorid"))
+      ? <span style={{ color: tokens.colorPaletteRedForeground1 }}>⚠ {String(lname(r, "programinstructorid")).split(" · ")[0]} was removed: choose a new speaker</span>
+      : lname(r, "programinstructorid") || <span style={{ color: tokens.colorNeutralForeground3 }}>To be confirmed</span>) },
+    ...(withWorkshop ? [{ key: "w", label: "Workshop", render: (r: Rec) => lname(r, "workshopid") }] : []),
+  ];
+};
+const sortSessions = (cb: ConfBundle, rows: Rec[]) => {
+  const dayOf = (r: Rec) => cb.eventdays.find((d) => d.amp_eventdayid === lid(r, "eventdayid"));
+  return [...rows].sort((a, b) => String(dayOf(a)?.amp_date ?? "").localeCompare(String(dayOf(b)?.amp_date ?? "")) || String(a.amp_start ?? "").localeCompare(String(b.amp_start ?? "")));
+};
+
 function ProgramPanel({ cb, canEdit }: PanelProps) {
   const dayOf = (r: Rec) => cb.eventdays.find((d) => d.amp_eventdayid === lid(r, "eventdayid"));
-  const rows = [...cb.sessions].sort((a, b) => String(dayOf(a)?.amp_date ?? "").localeCompare(String(dayOf(b)?.amp_date ?? "")) || String(a.amp_start ?? "").localeCompare(String(b.amp_start ?? "")));
-  const confirmed = (r: Rec) => ofProgram(cb)(r) && lbl("confirmationstatus", r.amp_confirmationstatus) === "Confirmed";
   return (
-    <Crud title="Agenda" table="deliverysession" rows={rows} canEdit={canEdit} addLabel="Add session" empty="No sessions yet. Set the conference days in Venue first if you want to group by day."
+    <Crud title="Agenda" table="deliverysession" rows={sortSessions(cb, cb.sessions)} canEdit={canEdit} addLabel="Add session" filterKey="agenda"
+      empty="No sessions yet. Add the topics now; speakers can be set once they confirm."
       search={(r) => [r.amp_name, r.amp_hall, lname(r, "programinstructorid")].join(" ")}
       filters={[
         { key: "day", label: "Day", value: (r) => dayOf(r)?.amp_label },
         { key: "type", label: "Type", value: (r) => lname(r, "sessiontypeid") },
         { key: "hall", label: "Hall", value: (r) => r.amp_hall },
-        { key: "speaker", label: "Speaker", value: (r) => lname(r, "programinstructorid") },
+        { key: "speaker", label: "Speaker", value: (r) => lname(r, "programinstructorid") || "To be confirmed" },
         { key: "ws", label: "Workshop", value: (r) => lname(r, "workshopid") || "Main conference" },
       ]}
-      columns={[
-        { key: "d", label: "Day", render: (r) => (dayOf(r) ? `${dayOf(r)!.amp_label ?? ""} ${fmtDate(String(dayOf(r)!.amp_date).slice(0, 10))}` : "—") },
-        { key: "t", label: "Time", render: (r) => `${r.amp_start ? new Date(r.amp_start).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""}–${r.amp_end ? new Date(r.amp_end).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""}` },
-        { key: "n", label: "Session", render: (r) => r.amp_name },
-        { key: "y", label: "Type", render: (r) => lname(r, "sessiontypeid") },
-        { key: "h", label: "Hall", render: (r) => r.amp_hall ?? "" },
-        { key: "s", label: "Speaker", render: (r) => lname(r, "programinstructorid") },
-        { key: "w", label: "Workshop", render: (r) => lname(r, "workshopid") },
-      ]}
-      form={{
-        only: ["name", "eventdayid", "start", "end", "sessiontypeid", "hall", "programinstructorid", "workshopid"],
-        labels: { programinstructorid: "Speaker (confirmed only)" },
-        lookupFilters: { eventdayid: ofProgram(cb), workshopid: ofProgram(cb), programinstructorid: confirmed },
-        extraValidate: (v) => (v.start && v.end && v.end < v.start ? "End time cannot be before start time." : undefined),
-        fixed: { ...bind("programid", "program", cb.program.amp_programid), amp_sessionstatus: C("sessionstatus", "Scheduled") },
-      }} />
+      columns={sessionColumns(cb)} form={sessionForm(cb)} />
   );
 }
 
-// ---- 4 Workshops ----------------------------------------------------------------------
+// ---- 4 Workshops: optional, side by side with Speakers and Program (R7) --------------------------------------
+const workshopForm = (cb: ConfBundle): Omit<EntityFormProps, "table" | "record"> => ({
+  only: ["name", "eventdayid", "start", "end", "hall", "targetcapacity", "topics", "description", "requirementsneeded", "requirementsdetails"],
+  required: ["name"],
+  labels: { description: "Selling points (visible to Marketing and Studio)", hall: "Place / hall", requirementsdetails: "Requirements: devices or materials (e.g. sonar device)" },
+  lookupFilters: { eventdayid: ofProgram(cb) },
+  extraValidate: (v) => (v.requirementsneeded && !String(v.requirementsdetails ?? "").trim() ? "List the devices or materials needed, or untick Requirements needed."
+    : v.start && v.end && v.end < v.start ? "End time cannot be before start time." : undefined),
+  fixed: childFixed(cb.program),
+});
+
+function WorkshopDialog({ cb, row, canEdit, onClose }: { cb: ConfBundle; row: Rec; canEdit: boolean; onClose: () => void }) {
+  const refresh = useRefreshAll();
+  const [adding, setAdding] = useState(false);
+  const [open, setOpen] = useState<Rec | null>(null);
+  const id = row.amp_workshopid;
+  const speakers = cb.faculty.filter((f) => lid(f, "workshopid") === id && !isBoardRow(f));
+  const sessions = sortSessions(cb, cb.sessions.filter((x) => lid(x, "workshopid") === id));
+  const [link, setLink] = useState<Rec | null>(null);
+  const others = cb.faculty.filter((f) => isSpeakerRole(f) && !isRemoved(f) && lid(f, "workshopid") !== id);
+  return (
+    <>
+    <Dialog open onOpenChange={(_, d) => !d.open && onClose()}>
+      <DialogSurface style={{ maxWidth: 1000, width: "95vw" }}>
+        <DialogBody>
+          <DialogTitle>{row.amp_name}</DialogTitle>
+          <DialogContent>
+            <EntityForm table="workshop" record={row} {...workshopForm(cb)} readOnly={!canEdit} onSaved={() => refresh()} />
+            <Section title={`Workshop speakers (${speakers.length})`} actions={canEdit && <>
+              {others.length > 0 && (
+                <Dropdown placeholder="Add a conference speaker…" value="" selectedOptions={[]} onOptionSelect={(_, d) => setLink(others.find((f) => f.amp_programinstructorid === d.optionValue) ?? null)}>
+                  {others.map((f) => <Option key={f.amp_programinstructorid} value={f.amp_programinstructorid} text={lname(f, "personid") || f.amp_name}>{`${lname(f, "personid") || f.amp_name} (${lbl("confirmationstatus", f.amp_confirmationstatus)})`}</Option>)}
+                </Dropdown>
+              )}
+              <Button appearance="primary" onClick={() => setAdding(true)}>Invite speaker</Button>
+            </>}>
+              <DataTable rows={speakers} rowKey={(r) => r.amp_programinstructorid} empty="No speakers for this workshop yet." onRowClick={setOpen}
+                columns={[
+                  { key: "n", label: "Person", render: (r) => lname(r, "personid") || r.amp_name },
+                  { key: "r", label: "Role", render: (r) => lbl("facultyrole", r.amp_role) },
+                  { key: "s", label: "Status", render: (r) => <StatusBadge value={lbl("confirmationstatus", r.amp_confirmationstatus)} /> },
+                ]} />
+            </Section>
+            <Crud title={`Workshop program (${sessions.length})`} table="deliverysession" rows={sessions} canEdit={canEdit} addLabel="Add session" filterKey={`ws:${id}`}
+              empty="No sessions in this workshop yet." columns={sessionColumns(cb, false)} form={sessionForm(cb, id)} />
+          </DialogContent>
+          <DialogActions><Button onClick={onClose}>Close</Button></DialogActions>
+        </DialogBody>
+      </DialogSurface>
+    </Dialog>
+      <EntityDialog open={adding} title={`Invite speaker — ${row.amp_name}`} table="programinstructor" {...speakerForm(cb, id)} onClose={() => setAdding(false)} onSaved={() => refresh()} />
+      {link && <ConfirmLink cb={cb} row={link} workshop={row} onClose={() => setLink(null)} />}
+      {open && <FacultyDialog cb={cb} row={open} canEdit={canEdit} onClose={() => setOpen(null)} />}
+    </>
+  );
+}
+
+/** Move a conference speaker to this workshop (a person is on a conference once; the workshop link says where they speak). */
+function ConfirmLink({ cb, row, workshop, onClose }: { cb: ConfBundle; row: Rec; workshop: Rec; onClose: () => void }) {
+  const refresh = useRefreshAll();
+  const was = lname(row, "workshopid");
+  return <ConfirmDialog text={`Make ${lname(row, "personid") || row.amp_name} a speaker of ${workshop.amp_name}${was ? ` (instead of ${was})` : ""}? Their sessions in the main program stay as they are.`}
+    onConfirm={async () => { await update("programinstructor", row.amp_programinstructorid, bind("workshopid", "workshop", workshop.amp_workshopid)); await refresh(); }} onClose={onClose} />;
+}
+
 function WorkshopsPanel({ cb, canEdit }: PanelProps) {
   const refresh = useRefreshAll();
   const { run } = useAction();
+  const [open, setOpen] = useState<Rec | null>(null);
   const t = useMemo(() => computeTotals(cb), [cb]);
   const w = (r: Rec) => t.workshops.find((x) => x.w.amp_workshopid === r.amp_workshopid);
   return (
     <>
       <Section>
-        <Switch disabled={!canEdit || cb.workshops.length > 0} checked={!!cb.program.amp_noworkshops} label="This conference has no workshops"
+        <Switch disabled={!canEdit || cb.workshops.length > 0} checked={!!cb.program.amp_noworkshops} label="No workshop needed"
           onChange={(_, d) => run(async () => { await update("program", cb.program.amp_programid, { amp_noworkshops: d.checked }); await refresh(); })} />
+        {cb.program.amp_noworkshops && <Text size={200}>Use "Close as no workshops" at the top of the stage to close it.</Text>}
       </Section>
-      <Crud title="Workshops" table="workshop" rows={cb.workshops} canEdit={canEdit && !cb.program.amp_noworkshops} addLabel="Add workshop" empty="No workshops defined."
+      <Crud title="Workshops" table="workshop" rows={cb.workshops} canEdit={canEdit && !cb.program.amp_noworkshops} addLabel="Add workshop" empty="No workshops defined." onRow={setOpen} filterKey="workshops"
         columns={[
           { key: "n", label: "Workshop", render: (r) => r.amp_name },
           { key: "d", label: "Day", render: (r) => lname(r, "eventdayid") },
-          { key: "h", label: "Hall", render: (r) => r.amp_hall ?? "" },
+          { key: "h", label: "Place", render: (r) => r.amp_hall ?? "" },
           { key: "c", label: "Registered / target", render: (r) => `${w(r)?.registered ?? 0} / ${r.amp_targetcapacity ?? "—"}` },
-          { key: "sp", label: "Speakers", render: (r) => cb.faculty.filter((f) => lid(f, "workshopid") === r.amp_workshopid).length },
+          { key: "sp", label: "Speakers", render: (r) => cb.faculty.filter((f) => lid(f, "workshopid") === r.amp_workshopid && !isRemoved(f)).length },
+          { key: "ss", label: "Sessions", render: (r) => cb.sessions.filter((x) => lid(x, "workshopid") === r.amp_workshopid).length },
+          { key: "rq", label: "Requirements", render: (r) => (r.amp_requirementsneeded ? (r.amp_requirementsdetails || <span style={{ color: tokens.colorPaletteRedForeground1 }}>To be listed</span>) : "") },
           { key: "fee", label: "Fee", render: (r) => { const p = cb.pricelists.filter((x) => lid(x, "workshopid") === r.amp_workshopid); return p.length ? p.map((x) => money(cb.program, x.amp_fee)).join(" / ") : "—"; } },
-          { key: "b", label: "Budget", render: (r) => money(cb.program, w(r)?.budget ?? 0) },
-          { key: "rv", label: "Revenue", render: (r) => money(cb.program, w(r)?.revenue ?? 0) },
           { key: "net", label: "Net", render: (r) => money(cb.program, w(r)?.net ?? 0) },
         ]}
-        form={{
-          only: ["name", "description", "topics", "eventdayid", "start", "end", "hall", "targetcapacity"],
-          labels: { description: "Sales description (visible to Marketing and Studio)" },
-          lookupFilters: { eventdayid: ofProgram(cb) },
-          fixed: childFixed(cb.program),
-        }} />
+        form={workshopForm(cb)} />
+      {open && <WorkshopDialog cb={cb} row={cb.workshops.find((x) => x.amp_workshopid === open.amp_workshopid) ?? open} canEdit={canEdit} onClose={() => setOpen(null)} />}
     </>
   );
 }
 
-// ---- 5 / 9 Permits -----------------------------------------------------------------
+// ---- 5 / 9 Permits: accreditation and licence, record only (R8) -------------------------------------------
 const PERMIT_CHAIN = ["Not started", "Submitted", "Paid", "Obtained"]; // TODO(BIZ) F6/F7: confirm the chain
 function PermitPanel({ cb, canEdit, type }: PanelProps & { type: "Accreditation" | "Licence" }) {
   const permit = permitOf(cb, type);
@@ -239,7 +450,7 @@ function PermitPanel({ cb, canEdit, type }: PanelProps & { type: "Accreditation"
   if (!permit) {
     return (
       <Section title={type}>
-        <Text>No {type.toLowerCase()} record yet.</Text>
+        <Text>No {type.toLowerCase()} record yet.{type === "Accreditation" ? " Accreditation is handled by an outside body; this records it (no integration)." : ""}</Text>
         {canEdit && <Button appearance="primary" disabled={busy} onClick={() => run(async () => {
           await create("permit", { amp_name: `${cb.program.amp_programcode ?? cb.program.amp_name} · ${type}`, ...childFixed(cb.program), amp_permittype: C("permittype", type), amp_permitstatus: C("permitstatus", "Not started") });
           await refresh();
@@ -249,6 +460,7 @@ function PermitPanel({ cb, canEdit, type }: PanelProps & { type: "Accreditation"
   }
   const status = lbl("permitstatus", permit.amp_permitstatus);
   const next = PERMIT_CHAIN[PERMIT_CHAIN.indexOf(status) + 1];
+  const body = type === "Accreditation" ? "Accrediting Bodies" : "Licensing Bodies";
   return (
     <Section title={<>{type} <StatusBadge value={status} /></>}
       actions={canEdit && <>
@@ -256,18 +468,54 @@ function PermitPanel({ cb, canEdit, type }: PanelProps & { type: "Accreditation"
         {status !== "Rejected" && status !== "Obtained" && <Button disabled={busy} onClick={() => run(async () => { await setPermitStatus(cb, permit, "Rejected"); await refresh(); })}>Rejected</Button>}
         {status === "Rejected" && <Button disabled={busy} onClick={() => run(async () => { await setPermitStatus(cb, permit, "Submitted"); await refresh(); })}>Resubmit</Button>}
       </>}>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(160px, 100%), 1fr))", gap: 12 }}>
+      <Text size={200}>Status flow: Submitted → Paid → Obtained. The fee is a cost of the conference and creates a budget line.</Text>
+      <div style={grid(160)}>
         <KV label="Submitted on" value={fmtDate(permit.amp_submittedon)} /><KV label="Paid on" value={fmtDate(permit.amp_paidon)} /><KV label="Obtained on" value={fmtDate(permit.amp_obtainedon)} />
+        <KV label="Documentation" value={spLink(permit.amp_documentationlink)} />
       </div>
-      <EntityForm table="permit" record={permit} only={["issuingbodyid", ...(type === "Accreditation" ? ["hours"] : []), "fee", "reference"]} readOnly={!canEdit}
-        labels={{ fee: "Fee (creates a budget line)" }}
+      <EntityForm table="permit" record={permit} readOnly={!canEdit}
+        only={[...(type === "Accreditation" ? ["accreditationtypeid"] : []), "issuingbodyid", ...(type === "Accreditation" ? ["hours"] : []), "fee", "reference", "documentationlink"]}
+        labels={{ fee: "Fee (a cost of the conference)", issuingbodyid: type === "Accreditation" ? "Accrediting body" : "Licensing body", accreditationtypeid: "Accreditation type" }}
+        lookupFilters={{ issuingbodyid: (r) => lbl("masterdatacategory", r.amp_category) === body }}
+        extraValidate={(v) => spCheck(v.documentationlink)}
         submit={async (payload) => { const r = await update("permit", permit.amp_permitid, payload); await ensurePermitFeeLine(cb, { ...permit, ...payload }); return r; }}
         onSaved={() => refresh()} />
     </Section>
   );
 }
 
-// ---- 6 Sponsors ------------------------------------------------------------------------
+// ---- 6 Sponsors: suggestions (R9), packages and deals (R10), dashboard (R11), finance validation (R12) ----------
+function FinanceCheck({ cb, row, onDone }: { cb: ConfBundle; row: Rec; onDone: () => void }) {
+  const s = useSession();
+  const settings = useConfSettings();
+  const refresh = useRefreshAll();
+  const { busy, run } = useAction();
+  const [note, setNote] = useState("");
+  const st = lbl("financecheck", row.amp_financecheck) || "Pending";
+  const can = canValidateFinance(s, settings);
+  const linkOk = isSharePointLink(row.amp_confirmationlink);
+  const act = (o: "Completed" | "Returned") => run(async () => { await financeCheckSponsorship(s, settings, row, o, note); await refresh(); onDone(); }, o === "Completed" ? "Sponsorship validated" : "Returned to the sponsorship officer");
+  return (
+    <Section title={<>Finance validation <StatusBadge value={st} /></>}>
+      <div style={grid(170)}>
+        <KV label="Confirmation email" value={linkOk ? spLink(row.amp_confirmationlink) : "Not attached yet"} />
+        <KV label="Checked by" value={lname(row, "financecheckedbyid")} />
+        <KV label="Checked on" value={fmtDateTime(row.amp_financecheckedon)} />
+        {row.amp_financenote && <KV label="Finance note" value={row.amp_financenote} />}
+      </div>
+      {!linkOk && <Text size={200}>Add the SharePoint link to the confirmation email above; Finance validates from it.</Text>}
+      {can && linkOk && st !== "Completed" && (
+        <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
+          <Field label="Note (needed to return)" style={{ minWidth: 280, flex: 1 }}><Input value={note} onChange={(_, d) => setNote(d.value)} /></Field>
+          <Button appearance="primary" disabled={busy} onClick={() => act("Completed")}>Validate (Completed)</Button>
+          <Button disabled={busy} onClick={() => act("Returned")}>Return</Button>
+        </div>
+      )}
+      {!can && <Text size={200}>Only the people named in the Finance validators setting can validate.</Text>}
+    </Section>
+  );
+}
+
 function SponsorDialog({ cb, row, canEdit, onClose }: { cb: ConfBundle; row: Rec; canEdit: boolean; onClose: () => void }) {
   const [logging, setLogging] = useState(false);
   const refresh = useRefreshAll();
@@ -275,24 +523,40 @@ function SponsorDialog({ cb, row, canEdit, onClose }: { cb: ConfBundle; row: Rec
   const ven = agreedVenue(cb);
   const areaOk = !!ven && Number(ven.amp_expowidth) > 0 && Number(ven.amp_expodepth) > 0;
   const lockBooth = needsVenue && !areaOk;
+  const pkg = cb.packages.find((x) => x.amp_sponsorpackageid === lid(row, "sponsorpackageid"));
+  const confirmed = lbl("sponsorshipstatus", row.amp_sponsorshipstatus) === "Confirmed";
   return (
     <>
     <Dialog open onOpenChange={(_, d) => !d.open && onClose()}>
-      <DialogSurface style={{ maxWidth: 900, width: "95vw" }}>
+      <DialogSurface style={{ maxWidth: 940, width: "95vw" }}>
         <DialogBody>
-          <DialogTitle>{lname(row, "sponsorid") || row.amp_name}</DialogTitle>
+          <DialogTitle>{lname(row, "sponsorid") || row.amp_name} <StatusBadge value={lbl("sponsorshipstatus", row.amp_sponsorshipstatus)} /></DialogTitle>
           <DialogContent>
+            {pkg && (
+              <div style={{ ...grid(), marginBottom: 12 }}>
+                <KV label="Package" value={pkg.amp_name} /><KV label="Package price" value={money(cb.program, pkg.amp_price)} />
+                <KV label="Package benefits" value={pkg.amp_benefits} /><KV label="Specifications" value={pkg.amp_specifications} />
+              </div>
+            )}
             {lockBooth && <Text block style={{ color: tokens.colorPaletteDarkOrangeForeground1, marginBottom: 8 }}>Booth size is locked until the agreed venue has exhibition area dimensions.</Text>}
-            <EntityForm table="sponsorship" record={row} only={["sponsorpackageid", "boothwidth", "boothdepth", "needspower", "amountreceived"]}
+            <EntityForm table="sponsorship" record={row} only={["sponsorpackageid", "amount", "custombenefits", "confirmationlink", "boothwidth", "boothdepth", "needspower", "amountreceived"]}
+              labels={{ amount: "Deal price (negotiated; can differ from the package)", custombenefits: "Custom benefits (on top of the package)" }}
               readOnly={!canEdit ? true : ["amountreceived", ...(lockBooth ? ["boothwidth", "boothdepth"] : [])]}
               lookupFilters={{ sponsorpackageid: ofProgram(cb) }}
+              extraValidate={(v) => spCheck(v.confirmationlink)}
               transform={(p, v) => {
-                const pkg = cb.packages.find((x) => x.amp_sponsorpackageid === v.sponsorpackageid?.id);
-                return pkg && !lockBooth && !v.boothwidth && !v.boothdepth ? { ...p, amp_boothwidth: pkg.amp_boothwidth, amp_boothdepth: pkg.amp_boothdepth } : p;
+                const chosen = cb.packages.find((x) => x.amp_sponsorpackageid === v.sponsorpackageid?.id);
+                const out = { ...p };
+                if (chosen && (v.amount === "" || v.amount == null)) out.amp_amount = chosen.amp_price;
+                if (chosen && !lockBooth && !v.boothwidth && !v.boothdepth) Object.assign(out, { amp_boothwidth: chosen.amp_boothwidth, amp_boothdepth: chosen.amp_boothdepth });
+                // A changed confirmation link needs a new Finance check
+                if ("amp_confirmationlink" in p && lbl("financecheck", row.amp_financecheck) !== "Pending") out.amp_financecheck = C("financecheck", "Pending");
+                return out;
               }}
               onSaved={() => refresh()} />
+            {confirmed && <FinanceCheck cb={cb} row={row} onDone={onClose} />}
             <div style={{ height: 12 }} />
-            <Section title={<>Activities <StatusBadge value={lbl("sponsorshipstatus", row.amp_sponsorshipstatus)} /></>} actions={canEdit && <Button size="small" onClick={() => setLogging(true)}>Log activity</Button>}>
+            <Section title="Activities" actions={canEdit && <Button size="small" onClick={() => setLogging(true)}>Log activity</Button>}>
               <ActivityList visits={cb.visits.filter((v) => lid(v, "sponsorshipid") === row.amp_sponsorshipid)} />
             </Section>
           </DialogContent>
@@ -301,65 +565,144 @@ function SponsorDialog({ cb, row, canEdit, onClose }: { cb: ConfBundle; row: Rec
       </DialogSurface>
     </Dialog>
       <ActivityDialog open={logging} onClose={() => setLogging(false)} program={cb.program} regarding={{ kind: "sponsorship", id: row.amp_sponsorshipid }}
-        title={`Activity with ${lname(row, "sponsorid")}`} onLogged={() => onClose()} />
+        defaultAmount={row.amp_amount ?? pkg?.amp_price} title={`Activity with ${lname(row, "sponsorid")}`} onLogged={() => onClose()} />
     </>
   );
 }
 
 const weekOf = (d: string) => { const x = new Date(d + "T00:00:00"); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x.toISOString().slice(0, 10); };
-function SponsorsPanel({ cb, canEdit }: PanelProps) {
-  const [open, setOpen] = useState<Rec | null>(null);
+
+/** History line for a sponsor: past conferences, joined, paid (per currency). */
+const historyText = (h?: SponsorHistory) => (!h || !h.past.length ? "No earlier conferences"
+  : `${h.past.length} conference${h.past.length > 1 ? "s" : ""} · joined ${h.joined}${paidByCurrency(h.past) ? ` · paid ${paidByCurrency(h.past)}` : ""}`);
+
+function SponsorSuggestions({ cb, canEdit, history }: PanelProps & { history: SponsorHistory[] | undefined }) {
+  const refresh = useRefreshAll();
+  const { busy, run } = useAction();
+  const [showAll, setShowAll] = useState(false);
+  const on = new Set(cb.sponsorships.map((x) => lid(x, "sponsorid")));
+  const specialty = lname(cb.program, "specialtyid");
+  const rows = (history ?? []).filter((h) => !on.has(h.sponsorId) && (showAll || h.matches))
+    .sort((a, b) => Number(b.matches) - Number(a.matches) || b.joined - a.joined || a.name.localeCompare(b.name));
+  return (
+    <Section title={`Suggested sponsors${specialty ? ` — ${specialty}` : ""}`} actions={<>
+      <Switch checked={showAll} onChange={(_, d) => setShowAll(d.checked)} label="Show all sponsors" />
+      {canEdit && rows.length > 0 && <Button disabled={busy} onClick={() => run(async () => { await addPotentialSponsors(cb.program, rows); await refresh(); }, "Sponsors added as potential clients")}>Add all {rows.length}</Button>}
+    </>}>
+      <Text size={200}>{specialty ? "Sponsors whose own specialty, or the specialty of a conference they were on, matches this conference. Add them as potential clients, then log activities." : "Set the conference specialty (Overview → Conference details) to see matching sponsors."}</Text>
+      {history === undefined ? <Text>Loading sponsor history…</Text> : (
+        <DataTable rows={rows} rowKey={(r) => r.sponsorId} max={15} empty={specialty ? "Every matching sponsor is already on this conference." : "No suggestions without a specialty."}
+          columns={[
+            { key: "n", label: "Sponsor", render: (r) => <RecordLink to={`/people/${r.sponsorId}`}>{r.name}</RecordLink> },
+            { key: "o", label: "Organization", render: (r) => r.organization ?? "" },
+            { key: "m", label: "Match", render: (r) => (r.matches ? <Badge appearance="tint" color="success">Specialty match</Badge> : "") },
+            { key: "c", label: "Contacted before", render: (r) => (r.contacted ? "Yes" : <Badge appearance="filled" color="warning">Never contacted</Badge>) },
+            { key: "h", label: "History", render: (r) => historyText(r) },
+            { key: "l", label: "Last conference", render: (r) => (r.past.length ? `${r.past[r.past.length - 1].name} (${r.past[r.past.length - 1].status})` : "") },
+            ...(canEdit ? [{ key: "x", label: "", render: (r: SponsorHistory) => <Button size="small" disabled={busy} onClick={(e) => { e.stopPropagation(); run(async () => { await addPotentialSponsors(cb.program, [r]); await refresh(); }, `${r.name} added`); }}>Add</Button> }] : []),
+          ]} />
+      )}
+    </Section>
+  );
+}
+
+function SponsorDashboard({ cb }: { cb: ConfBundle }) {
   const confirmed = cb.sponsorships.filter((x) => lbl("sponsorshipstatus", x.amp_sponsorshipstatus) === "Confirmed");
   const total = confirmed.reduce((a, x) => a + Number(x.amp_amount ?? 0), 0);
-  const byWeek = new Map<string, number>();
-  confirmed.forEach((x) => { if (x.amp_confirmedon) { const w = weekOf(String(x.amp_confirmedon).slice(0, 10)); byWeek.set(w, (byWeek.get(w) ?? 0) + Number(x.amp_amount ?? 0)); } });
+  const byWeek = new Map<string, { n: number; c: number }>();
+  confirmed.forEach((x) => {
+    const w = x.amp_confirmedon ? weekOf(String(x.amp_confirmedon).slice(0, 10)) : "";
+    const cur = byWeek.get(w) ?? { n: 0, c: 0 };
+    byWeek.set(w, { n: cur.n + Number(x.amp_amount ?? 0), c: cur.c + 1 });
+  });
+  const pct = (n: number) => (total ? `${Math.round((n / total) * 100)}%` : "");
+  const bySponsor = [...confirmed].sort((a, b) => Number(b.amp_amount ?? 0) - Number(a.amp_amount ?? 0));
+  return (
+    <Section title="Confirmed sponsorship — dashboard">
+      <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit, minmax(min(380px, 100%), 1fr))", alignItems: "start" }}>
+        <DataTable rows={[...byWeek.entries()].sort().map(([w, x]) => ({ w, ...x }))} rowKey={(r) => r.w || "none"} empty="Nothing confirmed yet."
+          columns={[
+            { key: "w", label: "Week of", render: (r) => (r.w ? fmtDate(r.w) : "No date") },
+            { key: "c", label: "Sponsors", render: (r) => r.c },
+            { key: "n", label: "Confirmed", render: (r) => money(cb.program, r.n), sortValue: (r) => r.n },
+            { key: "p", label: "Share", render: (r) => pct(r.n) },
+          ]} />
+        <DataTable rows={bySponsor} rowKey={(r) => r.amp_sponsorshipid} empty="Nothing confirmed yet."
+          columns={[
+            { key: "s", label: "Sponsor", render: (r) => lname(r, "sponsorid") || r.amp_name },
+            { key: "p", label: "Package", render: (r) => lname(r, "sponsorpackageid") },
+            { key: "n", label: "Confirmed", render: (r) => money(cb.program, r.amp_amount), sortValue: (r) => Number(r.amp_amount ?? 0) },
+            { key: "w", label: "Week of", render: (r) => (r.amp_confirmedon ? fmtDate(weekOf(String(r.amp_confirmedon).slice(0, 10))) : "") },
+            { key: "f", label: "Finance", render: (r) => <StatusBadge value={lbl("financecheck", r.amp_financecheck) || "Pending"} /> },
+          ]} />
+      </div>
+    </Section>
+  );
+}
+
+function SponsorsPanel({ cb, canEdit, seq }: PanelProps) {
+  const [open, setOpen] = useState<Rec | null>(null);
+  const { data: history } = useQuery({ queryKey: ["sponsor-history", cb.program.amp_programid, lid(cb.program, "specialtyid"), cb.sponsorships.length], queryFn: () => sponsorHistory(cb.program), staleTime: 30_000 });
+  const hist = (r: Rec) => history?.find((h) => h.sponsorId === lid(r, "sponsorid"));
+  const confirmed = cb.sponsorships.filter((x) => lbl("sponsorshipstatus", x.amp_sponsorshipstatus) === "Confirmed");
+  const total = confirmed.reduce((a, x) => a + Number(x.amp_amount ?? 0), 0);
+  const validated = confirmed.filter((x) => lbl("financecheck", x.amp_financecheck) === "Completed");
   return (
     <>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(170px, 100%), 1fr))", gap: 12 }}>
+      <div style={grid(170)}>
         <Stat label="Sponsors" value={cb.sponsorships.length} />
         <Stat label="Confirmed" value={confirmed.length} tone="success" />
         <Stat label="Confirmed amount" value={money(cb.program, total)} />
+        <Stat label="Validated by Finance" value={`${validated.length} / ${confirmed.length}`} />
         <Stat label="Received" value={money(cb.program, cb.sponsorships.reduce((a, x) => a + Number(x.amp_amountreceived ?? 0), 0))} />
         <Stat label="Still open" value={cb.sponsorships.filter((x) => !["Confirmed", "Declined"].includes(lbl("sponsorshipstatus", x.amp_sponsorshipstatus))).length} tone="warning" />
       </div>
-      <Crud title="Sponsors" table="sponsorship" rows={cb.sponsorships} canEdit={canEdit} addLabel="Add sponsor" onRow={setOpen}
+      <Crud title="Sponsors (potential clients)" table="sponsorship" rows={cb.sponsorships} canEdit={canEdit} addLabel="Add potential sponsor" onRow={setOpen} filterKey="sponsors"
         search={(r) => [lname(r, "sponsorid"), r.amp_name].join(" ")}
         filters={[
           { key: "status", label: "Status", value: (r) => lbl("sponsorshipstatus", r.amp_sponsorshipstatus) },
           { key: "src", label: "Source", value: (r) => lbl("sponsorshipsource", r.amp_source) },
+          { key: "never", label: "Contacted before", value: (r) => (hist(r) ? (hist(r)!.contacted ? "Contacted before" : "Never contacted") : "") },
           { key: "pkg", label: "Package", value: (r) => lname(r, "sponsorpackageid") },
-          { key: "booth", label: "Booth", value: (r) => (r.amp_boothx != null ? "Placed on floor plan" : r.amp_boothwidth ? "Size set, not placed" : "No booth size") },
+          { key: "fin", label: "Finance", value: (r) => (lbl("sponsorshipstatus", r.amp_sponsorshipstatus) === "Confirmed" ? lbl("financecheck", r.amp_financecheck) || "Pending" : "") },
           { key: "conf", label: "Confirmed on", kind: "date", value: (r) => r.amp_confirmedon },
         ]}
-        empty="No sponsors yet. Sponsors from earlier conferences are loaded when a conference is created."
+        empty="No sponsors yet. Add them from the suggestions below, or add a new potential sponsor."
         columns={[
           { key: "a", label: "Sponsor", render: (r) => <RecordLink to={lid(r, "sponsorid") && `/people/${lid(r, "sponsorid")}`}>{lname(r, "sponsorid")}</RecordLink> },
           { key: "s", label: "Status", render: (r) => <StatusBadge value={lbl("sponsorshipstatus", r.amp_sponsorshipstatus)} /> },
-          { key: "src", label: "Source", render: (r) => lbl("sponsorshipsource", r.amp_source) },
+          { key: "nc", label: "", render: (r) => (hist(r) && !hist(r)!.contacted && lbl("sponsorshipstatus", r.amp_sponsorshipstatus) === "Not contacted" ? <Badge appearance="filled" color="warning">Never contacted</Badge> : "") },
+          { key: "h", label: "History", render: (r) => historyText(hist(r)) },
           { key: "p", label: "Package", render: (r) => lname(r, "sponsorpackageid") },
-          { key: "m", label: "Amount", render: (r) => (r.amp_amount ? money(cb.program, r.amp_amount) : "") },
+          { key: "m", label: "Deal price", render: (r) => (r.amp_amount ? money(cb.program, r.amp_amount) : "") },
           { key: "c", label: "Confirmed on", render: (r) => fmtDate(r.amp_confirmedon) },
-          { key: "b", label: "Booth (m)", render: (r) => (r.amp_boothwidth ? `${r.amp_boothwidth} × ${r.amp_boothdepth}` : "") },
+          { key: "f", label: "Finance", render: (r) => (lbl("sponsorshipstatus", r.amp_sponsorshipstatus) === "Confirmed" ? <StatusBadge value={lbl("financecheck", r.amp_financecheck) || "Pending"} /> : "") },
         ]}
         form={{
-          only: ["sponsorid", "sponsorpackageid"], labels: { sponsorid: "Sponsor" }, lookupFilters: { sponsorpackageid: ofProgram(cb) },
+          only: ["sponsorid", "sponsorpackageid"], labels: { sponsorid: "Sponsor (from People, or ＋ Add new sponsor)" }, lookupFilters: { sponsorpackageid: ofProgram(cb) },
           extraValidate: (v) => (v.sponsorid && cb.sponsorships.some((x) => lid(x, "sponsorid") === v.sponsorid.id) ? "This sponsor is already on the conference." : undefined),
           fixed: { ...childFixed(cb.program), amp_source: C("sponsorshipsource", "New"), amp_sponsorshipstatus: C("sponsorshipstatus", "Not contacted") },
           transform: (p, v) => ({ ...p, amp_name: `${v.sponsorid?.name ?? "Sponsor"}` }),
         }} />
-      <Section title="Confirmed amount by week">
-        <DataTable rows={[...byWeek.entries()].sort().map(([w, n]) => ({ w, n }))} rowKey={(r) => r.w} empty="Nothing confirmed yet."
-          columns={[{ key: "w", label: "Week of", render: (r) => fmtDate(r.w) }, { key: "n", label: "Confirmed", render: (r) => money(cb.program, r.n) }]} />
-      </Section>
-      <Crud title="Packages" table="sponsorpackage" rows={cb.packages} canEdit={canEdit} addLabel="Add package" empty="No packages yet. Add a package with its price and booth size." /* TODO(BIZ): packages, prices and booth sizes */
+      <SponsorSuggestions cb={cb} canEdit={canEdit} seq={seq} history={history} />
+      <SponsorDashboard cb={cb} />
+      <Crud title="Packages" table="sponsorpackage" rows={cb.packages} canEdit={canEdit} addLabel="Add package" filterKey="packages"
+        empty="No packages yet. Each conference defines its own packages." /* TODO(BIZ) D1: package names and contents */
         columns={[
           { key: "n", label: "Package", render: (r) => r.amp_name }, { key: "p", label: "Price", render: (r) => money(cb.program, r.amp_price) },
-          { key: "b", label: "Booth area (m)", render: (r) => (r.amp_boothwidth ? `${r.amp_boothwidth} × ${r.amp_boothdepth}` : "") },
+          { key: "sp", label: "Booth / specifications", render: (r) => r.amp_specifications ?? (r.amp_boothwidth ? `${r.amp_boothwidth} × ${r.amp_boothdepth} m` : "") },
+          { key: "b", label: "Benefits", render: (r) => r.amp_benefits ?? "" },
           { key: "q", label: "Available", render: (r) => r.amp_quantityavailable ?? "" },
           { key: "s", label: "Sold", render: (r) => confirmed.filter((x) => lid(x, "sponsorpackageid") === r.amp_sponsorpackageid).length },
         ]}
-        form={{ only: ["name", "price", "boothwidth", "boothdepth", "benefits", "quantityavailable"], fixed: childFixed(cb.program) }} />
-      {open && <SponsorDialog cb={cb} row={open} canEdit={canEdit} onClose={() => setOpen(null)} />}
+        form={{
+          only: ["name", "price", "specifications", "benefits", "quantityavailable", "boothwidth", "boothdepth"],
+          required: ["name", "price", "specifications", "benefits"],
+          labels: { specifications: "Booth / specifications", quantityavailable: "Available quantity (optional)" },
+          extraValidate: (v) => (!(Number(v.price) > 0) ? "Enter the package price." : undefined),
+          fixed: childFixed(cb.program),
+        }} />
+      {open && <SponsorDialog cb={cb} row={cb.sponsorships.find((x) => x.amp_sponsorshipid === open.amp_sponsorshipid) ?? open} canEdit={canEdit} onClose={() => setOpen(null)} />}
     </>
   );
 }

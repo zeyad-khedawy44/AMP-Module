@@ -5,7 +5,7 @@ import {
   Add24Regular, Alert24Regular, AppsList24Regular, Board24Regular, Building24Regular, CalendarLtr24Regular, CalendarToday24Regular, ChartMultiple24Regular,
   ChevronDown16Regular, DataPie24Regular, DocumentMultiple24Regular, History24Regular, LearningApp24Regular, Map24Regular, Money24Regular,
   Navigation24Regular, PeopleAudience24Regular, PeopleTeam24Regular, PersonCircle24Regular, QrCode24Regular, Search24Regular, Settings24Regular,
-  TaskListLtr24Regular, TicketDiagonal24Regular,
+  TaskListLtr24Regular, TicketDiagonal24Regular, BookOpen24Regular, Location24Regular, ClockAlarm24Regular,
 } from "@fluentui/react-icons";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactElement } from "react";
@@ -31,8 +31,10 @@ export const NAV: NavItem[] = [
   { path: "/plan", label: "Plan", icon: <Map24Regular />, group: "Operations", entity: "Academy" },
   { path: "/planner", label: "Planner", icon: <CalendarLtr24Regular />, group: "Workspace" },
   { path: "/programs", label: "Programs", icon: <AppsList24Regular />, group: "Workspace", entity: "Academy" },
+  { path: "/masterprograms", label: "Master programs", icon: <BookOpen24Regular />, group: "Workspace", entity: "Academy" },
   { path: "/people", label: "People", icon: <PeopleTeam24Regular />, group: "Operations" },
   { path: "/venues", label: "Venues", icon: <Building24Regular />, group: "Operations", entity: "Conference" },
+  { path: "/locations", label: "Locations", icon: <Location24Regular />, group: "Operations", entity: "Academy" },
   { path: "/operations", label: "Operations", icon: <DataPie24Regular />, group: "Operations", entity: "Academy" },
   { path: "/finance", label: "Finance", icon: <Money24Regular />, group: "Finance & reports", entity: "Academy" },
   { path: "/schedule", label: "Schedule", icon: <CalendarToday24Regular />, group: "Operations" },
@@ -42,6 +44,7 @@ export const NAV: NavItem[] = [
   { path: "/training", label: "Training", icon: <LearningApp24Regular />, group: "Records" },
   { path: "/conferences", label: "Conferences", icon: <AppsList24Regular />, group: "Workspace", entity: "Conference" },
   { path: "/conf/board", label: "Board", icon: <PeopleAudience24Regular />, group: "Workspace", entity: "Conference" },
+  { path: "/conf/followups", label: "Follow-ups", icon: <ClockAlarm24Regular />, group: "Workspace", entity: "Conference" },
   { path: "/conf/registration", label: "Registration", icon: <TicketDiagonal24Regular />, group: "Operations", entity: "Conference" },
   { path: "/conf/scanner", label: "Scanner", icon: <QrCode24Regular />, group: "Operations", entity: "Conference" },
   { path: "/conf/budget", label: "Budget & costs", icon: <Money24Regular />, group: "Finance & reports", entity: "Conference" },

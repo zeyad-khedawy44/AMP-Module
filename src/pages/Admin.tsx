@@ -7,8 +7,10 @@ import { DataTable } from "../components/DataTable";
 import { Loading, PageHeader, Section, StatusBadge, useAction, useStyles } from "../components/ui";
 import { create, update, useTable } from "../lib/dv";
 import { useRefreshAll } from "../lib/hooks";
-import { choiceLabel, choiceOptions, choiceValue, type Rec } from "../lib/model";
+import { choiceLabel, choiceOptions, choiceValue, v, type Rec } from "../lib/model";
 import { RuleError } from "../lib/workflow";
+import { STAGE_DOC_TYPES } from "../lib/conference/config";
+import { useConfRef } from "./conference/common";
 
 // ---- Master Data ----------------------------------------------------------------
 function MasterData({ fixed, title = "Value lists" }: { fixed?: string; title?: string }) {
@@ -61,10 +63,78 @@ function MasterData({ fixed, title = "Value lists" }: { fixed?: string; title?: 
   );
 }
 
+/** R1: which countries each employee may see. Empty = every country. The app filters by this; Dataverse business units / teams (DevOps) enforce it elsewhere. */
+function CountryAccess() {
+  const refresh = useRefreshAll();
+  const { busy, run } = useAction();
+  const profiles = useTable("employeeprofile", { filter: "statecode eq 0", orderBy: ["amp_name asc"] });
+  const countries = choiceOptions("country");
+  const sel = (r: Rec) => String(r.amp_countryaccess ?? "").split(",").filter(Boolean);
+  return (
+    <Section title="Country access">
+      <Text size={200}>Choose the countries each person may see. Leave it empty to see every country (for example, managers who work across Egypt and KSA).</Text>{/* TODO(BIZ): list of cross-country users from Dr. Hossam */}
+      {profiles.isLoading ? <Loading /> : (
+        <DataTable<Rec> rows={profiles.data ?? []} rowKey={(r) => r.amp_employeeprofileid} empty="No employee profiles yet."
+          columns={[
+            { key: "n", label: "Employee", render: (r) => r.amp_name },
+            { key: "d", label: "Department", render: (r) => choiceLabel("department", r.amp_department) || "—" },
+            { key: "c", label: "Countries", render: (r) => (
+              <Dropdown multiselect size="small" disabled={busy} placeholder="All countries" style={{ minWidth: 200 }}
+                value={sel(r).map((x) => choiceLabel("country", Number(x))).join(", ")} selectedOptions={sel(r)}
+                onOptionSelect={(_, d) => run(async () => {
+                  await update("employeeprofile", r.amp_employeeprofileid, { amp_countryaccess: d.selectedOptions.length ? d.selectedOptions.join(",") : null });
+                  await refresh();
+                }, "Country access saved — it applies at the person's next sign-in")}>
+                {countries.map((o) => <Option key={o.value} value={String(o.value)}>{o.label}</Option>)}
+              </Dropdown>
+            ) },
+          ]} />
+      )}
+    </Section>
+  );
+}
+
+/** Conference R6: the document types each stage offers. Empty = the default list. */
+function StageDocTypes() {
+  const refresh = useRefreshAll();
+  const { busy, run } = useAction();
+  const { ref, loading } = useConfRef();
+  const all = choiceOptions("documenttype").map((o) => o.label);
+  const own = (d: Rec) => String(d.amp_documenttypes ?? "").split(/[;\n]/).map((x) => x.trim()).filter(Boolean);
+  const save = (d: Rec, labels: string[]) => run(async () => {
+    await update("stagedefinition", d.amp_stagedefinitionid, { amp_documenttypes: labels.length ? labels.join("; ") : null });
+    await refresh();
+  }, "Document types saved");
+  return (
+    <Section title="Document types per conference stage">
+      <Text size={200}>Each stage offers only the document types chosen here. Leave a stage empty to use its default list. Documents are always saved as SharePoint links.</Text>{/* TODO(BIZ) D1: confirm the lists */}
+      {loading || !ref ? <Loading /> : (
+        <DataTable<Rec> rows={ref.stages} rowKey={(r) => r.amp_stagedefinitionid} empty="The conference stages are not configured yet."
+          columns={[
+            { key: "s", label: "Stage", render: (r) => `${v(r, "sequence")}. ${r.amp_name}` },
+            { key: "t", label: "Document types", render: (r) => {
+              const sel = own(r).length ? own(r) : STAGE_DOC_TYPES[v(r, "sequence")] ?? [];
+              return (
+                <Dropdown multiselect size="small" disabled={busy} style={{ minWidth: 320 }} value={sel.join(", ")} selectedOptions={sel}
+                  onOptionSelect={(_, d) => save(r, d.selectedOptions)}>
+                  {all.map((l) => <Option key={l} value={l}>{l}</Option>)}
+                </Dropdown>
+              );
+            } },
+            { key: "d", label: "", render: (r) => (own(r).length ? <Button size="small" disabled={busy} onClick={() => save(r, [])}>Use default</Button> : <Text size={200}>Default</Text>) },
+          ]} />
+      )}
+    </Section>
+  );
+}
+
 const TABS = [
   { key: "production", label: "Production items" },
   { key: "costs", label: "Cost categories" },
+  { key: "accreditation", label: "Accreditation types" },
+  { key: "stagedocs", label: "Document types per stage" },
   { key: "lists", label: "All value lists" },
+  { key: "countries", label: "Country access" },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
 
@@ -79,7 +149,10 @@ export function AdminPage() {
       </TabList>
       {tab === "production" && <MasterData fixed="Product Types" title="Production items (product types)" />}
       {tab === "costs" && <MasterData fixed="Cost Categories" title="Cost categories" />}
+      {tab === "accreditation" && <MasterData fixed="Accreditation Types" title="Accreditation types (add or disable; types are never deleted)" />}
+      {tab === "stagedocs" && <StageDocTypes />}
       {tab === "lists" && <MasterData />}
+      {tab === "countries" && <CountryAccess />}
     </div>
   );
 }

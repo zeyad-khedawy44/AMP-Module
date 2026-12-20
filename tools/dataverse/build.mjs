@@ -198,6 +198,9 @@ const envVars = [
   ["amp_FeatureQrScanning", "Feature: QR scanning", "Boolean", "yes", "Turn the QR scanner and attendance screens on or off."],
   ["amp_BoothNeedsVenueArea", "Booth area needs venue exhibition area", "Boolean", "yes", "F9: booth sizes can only be entered once the agreed venue has exhibition dimensions."],
   ["amp_CertificateDefaultRule", "Default certificate rule", "String", "Survey + entry scan", "F4: default certificate eligibility for new programs (Survey only / Survey + entry scan)."],
+  ["amp_MasterProgramEditors", "Master program editors", "String", "", "R8: sign-in names (emails) of the people who may edit master program data, separated by commas or semicolons. Empty = anyone with Dataverse write access. TODO(BIZ)."],
+  ["amp_FinanceValidators", "Finance validators", "String", "", "Conference R12: sign-in names (emails) of the Finance people who may validate sponsorship money, separated by commas or semicolons. Empty = anyone with Dataverse write access. TODO(BIZ)."],
+  ["amp_CurriculumSummaryMinLength", "Curriculum summary minimum length", "Number", "0", "R14: minimum characters for the competences, outcomes, structure and blueprint summaries. 0 = no minimum. TODO(BIZ): Dr. Hossam."],
 ];
 const haveEnv = new Set((await api("GET", "environmentvariabledefinitions?$select=schemaname")).value.map((e) => e.schemaname.toLowerCase()));
 for (const [schema, display, type, def, desc] of envVars) {

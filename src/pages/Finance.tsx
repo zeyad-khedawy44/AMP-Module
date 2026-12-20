@@ -57,7 +57,9 @@ export function FinancePage() {
   const comMap = useMemo(() => byProg(coms.data), [coms.data]);
   const progMap = useMemo(() => new Map((programs.data ?? []).map((p) => [p.amp_programid, p])), [programs.data]);
 
-  const rows = useMemo(() => (fin.data ?? []).map((f) => {
+  const instrDone = (f: Rec) => !!f.amp_instructorpaid || choiceLabel("instructorpaymentstatus", f.amp_instructorpaymentstatus) === "Paid";
+  // Only programs the user can see (country access, R1).
+  const rows = useMemo(() => (fin.data ?? []).filter((f) => progMap.has(lid(f, "programid") ?? "")).map((f) => {
     const pid = lid(f, "programid")!;
     const lp = lpMap.get(pid), c = comMap.get(pid), p = progMap.get(pid);
     const rev = n(f.amp_actualrevenue), cost = n(f.amp_actualcost);
@@ -66,14 +68,14 @@ export function FinancePage() {
       rev, cost, margin: rev - cost, marginPct: rev ? ((rev - cost) / rev) * 100 : null,
       expRev: n(lp?.amp_expectedrevenue), budget: n(lp?.amp_budget) || n(p?.amp_preliminarybudget),
       b2c: n(c?.amp_b2cfee) * n(c?.amp_b2cpaid), b2b: n(c?.amp_b2bvalue),
-      outstanding: [!f.amp_sponsorshipcollected && "Sponsorship collection", !f.amp_instructorpaid && "Instructor payment", !f.amp_vendorpaid && "Vendor payment", !f.amp_paymentproof && "Payment proof"].filter(Boolean) as string[],
+      outstanding: [!f.amp_sponsorshipcollected && "Sponsorship collection", !instrDone(f) && `Instructor payment${f.amp_instructorpaymentstatus != null ? ` (${choiceLabel("instructorpaymentstatus", f.amp_instructorpaymentstatus)})` : ""}`, !f.amp_vendorpaid && "Vendor payment", !f.amp_paymentproof && "Payment proof"].filter(Boolean) as string[],
     };
   }), [fin.data, lpMap, comMap, progMap]);
 
   const tot = rows.reduce((a, r) => ({ rev: a.rev + r.rev, cost: a.cost + r.cost, exp: a.exp + r.expRev, budget: a.budget + r.budget, b2c: a.b2c + r.b2c, b2b: a.b2b + r.b2b }),
     { rev: 0, cost: 0, exp: 0, budget: 0, b2c: 0, b2b: 0 });
   const collected = rows.filter((r) => r.f.amp_sponsorshipcollected).length;
-  const instrPaid = rows.filter((r) => r.f.amp_instructorpaid).length;
+  const instrPaid = rows.filter((r) => instrDone(r.f)).length;
   const vendPaid = rows.filter((r) => r.f.amp_vendorpaid).length;
   const pnlClosed = rows.filter((r) => r.f.amp_pnlclosed).length;
   const outstanding = rows.filter((r) => r.outstanding.length);

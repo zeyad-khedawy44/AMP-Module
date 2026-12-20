@@ -12,7 +12,7 @@ import { ErrorNote, Loading, PageHeader, Section, Stat, StatusBadge, fmtDate, us
 import { CONF_STAGES } from "../../lib/conference/config";
 import {
   cancelOrPostpone, completeConfStage, computeTotals, confStageChecks, confStageDone, confStageOpen, confStageProgress, confStageStatus, isClosed, money,
-  saveTotals, stageSeed, todayIso, type ConfBundle,
+  openReadyStages, saveTotals, stageSeed, targetProgress, todayIso, type ConfBundle,
   setConferenceDays, stageRow, usedDays,
 } from "../../lib/conference/engine";
 import { DayPicker } from "../../components/DayPicker";
@@ -114,6 +114,13 @@ function StageView({ cb, seq }: { cb: ConfBundle; seq: number }) {
           <KV label="Requires" value={seed.prerequisites.length ? seed.prerequisites.map((p) => `${p}. ${stageSeed(p).short}`).join(", ") : "—"} />
         </div>
         {status === "Upcoming" && missing.length > 0 && <Text style={{ color: tokens.colorPaletteDarkOrangeForeground1 }}>Opens when these stages are complete: {missing.map((p) => `${p}. ${stageSeed(p).short}`).join(", ")}.</Text>}
+        {status === "Upcoming" && missing.length === 0 && !closed && (
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <Text>Its prerequisites are complete; this conference was created before the stage could open by itself.</Text>
+            <Button appearance="primary" disabled={busy} onClick={() => run(async () => { await openReadyStages(ref!, cb); await refresh(); }, "Stage opened")}>Open this stage</Button>
+          </div>
+        )}
+        {seed.editableAfterComplete && ["Completed", "N/A"].includes(status) && !closed && <Text size={200}>This stage stays editable after it is completed.</Text>}
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
           {checks.map((c) => (
             <div key={c.label} style={{ display: "flex", gap: 6, alignItems: "center" }}>
@@ -181,10 +188,43 @@ function ConferenceDays({ cb }: { cb: ConfBundle }) {
   );
 }
 
+/** R13: the conference's total target split into sponsorship and registration, each as revenue and volume.
+ *  Levels and rules come from the Strategy team's app (D2): this only holds the breakdown. */
+function Targets({ cb }: { cb: ConfBundle }) {
+  const refresh = useRefreshAll();
+  const p = cb.program;
+  const t = targetProgress(cb);
+  const of = (n: number, target: number, m = false) => (target ? `${Math.round((n / target) * 100)}% of ${m ? money(p, target) : target}` : "No target set");
+  const total = t.sponsorship.amountTarget + t.registration.amountTarget;
+  return (
+    <Section title="Targets">
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(190px, 100%), 1fr))", gap: 12 }}>
+        <Stat label="Total target" value={total ? money(p, total) : "—"} hint={total ? `Reached ${money(p, t.sponsorship.amount + t.registration.amount)}` : "Sponsorship + registration"} />
+        <Stat label="Sponsorship revenue" value={money(p, t.sponsorship.amount)} hint={of(t.sponsorship.amount, t.sponsorship.amountTarget, true)} />
+        <Stat label="Sponsors confirmed" value={t.sponsorship.count} hint={of(t.sponsorship.count, t.sponsorship.countTarget)} />
+        <Stat label="Registration revenue" value={money(p, t.registration.amount)} hint={of(t.registration.amount, t.registration.amountTarget, true)} />
+        <Stat label="Registrations" value={t.registration.count} hint={of(t.registration.count, t.registration.countTarget)} />
+      </div>
+      <EntityForm table="program" record={p} readOnly={isClosed(cb)}
+        only={["sponsorshiptargetamount", "sponsorshiptargetcount", "registrationtargetamount", "registrationtarget"]}
+        labels={{ sponsorshiptargetamount: "Sponsorship target (revenue)", sponsorshiptargetcount: "Sponsorship target (number of sponsors)",
+          registrationtargetamount: "Registration target (revenue)", registrationtarget: "Registration target (number of registrations)" }}
+        transform={(pl, v) => ({ ...pl, amp_targetrevenue: (Number(v.sponsorshiptargetamount) || 0) + (Number(v.registrationtargetamount) || 0) || null })}
+        onSaved={() => refresh()} />
+      <Text size={200}>Target levels and rules come from the Strategy team; enter this conference's breakdown here.</Text>{/* TODO(BIZ) D2 */}
+    </Section>
+  );
+}
+
 function Overview({ cb }: { cb: ConfBundle }) {
+  const nav = useNavigate();
   const refresh = useRefreshAll();
   const t = useMemo(() => computeTotals(cb), [cb]);
   const p = cb.program;
+  const today = todayIso();
+  const followups = cb.visits.filter((v) => v.amp_followupdate && !v.amp_followupcompleted);
+  const overdue = followups.filter((v) => String(v.amp_followupdate).slice(0, 10) < today).length;
+  const dueToday = followups.filter((v) => String(v.amp_followupdate).slice(0, 10) === today).length;
   const open = cb.assignments.filter((a) => choiceLabel("assignmentstatus", a.amp_assignmentstatus) === "Open");
   const blockers = cb.stages.filter((x) => choiceLabel("stagestatus", x.amp_stagestatus) === "Active")
     .flatMap((x) => confStageChecks(cb, x.seq).filter((c) => !c.ok).map((c) => `${x.seq}. ${stageSeed(x.seq).short}: ${c.label}`));
@@ -196,7 +236,10 @@ function Overview({ cb }: { cb: ConfBundle }) {
         <Stat label="Revenue" value={money(p, t.revenue)} />
         <Stat label="Actual cost" value={money(p, t.actual)} hint={`Budget ${money(p, t.budget)}`} />
         <Stat label="Net result" value={money(p, t.net)} tone={t.net < 0 ? "danger" : "success"} />
+        <Stat label="Follow-ups overdue" value={overdue} tone={overdue ? "danger" : undefined} hint={`${dueToday} due today · ${followups.length} open`} />
       </div>
+      {followups.length > 0 && <div><Button onClick={() => nav(`/conf/followups?c=${p.amp_programid}`)}>Open follow-ups</Button></div>}
+      <Targets cb={cb} />
       <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit, minmax(min(380px, 100%), 1fr))", alignItems: "start" }}>
         <ConferenceDays cb={cb} />
         <Section title="What is blocking progress">
@@ -213,14 +256,15 @@ function Overview({ cb }: { cb: ConfBundle }) {
       </Section>
       <Section title="Conference details">
         <EntityForm table="program" record={p} readOnly={isClosed(cb)}
-          only={["name", "specialtyid", "city", "targetcapacity", "targetrevenue", "partnersharetype", "partnersharepercent", "partnershareamount",
+          only={["name", "specialtyid", "city", "targetcapacity", "partnersharetype", "partnersharepercent", "partnershareamount",
             "certificaterule", "printcmehours", "workshopscancontrol", "series"]}
-          labels={{ certificaterule: "Certificate rule", workshopscancontrol: "Workshop entry by QR", partnersharetype: "Partner share type" }} /* TODO(BIZ) F3 F4 F5: defaults to confirm */
+          labels={{ certificaterule: "Certificate rule", workshopscancontrol: "Workshop entry by QR", partnersharetype: "Partner share type", targetcapacity: "Target capacity (expected attendees)" }} /* TODO(BIZ) F3 F4 F5: defaults to confirm */
           onSaved={() => refresh()} />
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(180px, 100%), 1fr))", gap: 12 }}>
           <KV label="Country" value={choiceLabel("country", p.amp_country)} />
           <KV label="Currency" value={p["_transactioncurrencyid_value@OData.Community.Display.V1.FormattedValue"]} />
           <KV label="Partner" value={lname(p, "partnerid")} />
+          <KV label="Primary board member" value={lname(p, "primaryboardmemberid")} />
           <KV label="Agreed venue" value={lname(p, "agreedvenueoptionid")} />
           {p.amp_statusnote && <KV label="Status note" value={`${p.amp_statusnote}${p.amp_postponedto ? ` (to ${fmtDate(p.amp_postponedto)})` : ""}`} />}
         </div>

@@ -1,14 +1,17 @@
-import { Button, Tab, TabList, Text, tokens } from "@fluentui/react-components";
+import {
+  Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Field, Input, MessageBar, MessageBarBody, Tab, TabList, Text, tokens,
+} from "@fluentui/react-components";
 import { ArrowLeft24Regular } from "@fluentui/react-icons";
 import { useEffect, useMemo, useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { DataTable } from "../components/DataTable";
 import { EntityDialog } from "../components/EntityForm";
 import { ErrorNote, Loading, PageHeader, Section, Stat, StatusBadge, fmtDate, fmtDateTime, fmtMoney, useAction, useStyles } from "../components/ui";
-import { useBundle, useRefData, useRefreshAll } from "../lib/hooks";
+import { canSeeProgram, useBundle, useRefData, useRefreshAll } from "../lib/hooks";
 import { bind, C, choiceLabel, entityOf, lid, lname, ownerName, v, type Rec } from "../lib/model";
 import { useSession } from "../lib/session";
-import { activeSeq, completeAssignment, isOverdue, stageChecks, stageProgress, stageStatus, today, type Bundle } from "../lib/workflow";
+import { activeSeq, completeAssignment, isInternal, isOverdue, runSimilar, stageChecks, stageProgress, stageStatus, today, type Bundle, type Ref } from "../lib/workflow";
+import { LinkOut } from "./AcademyParts";
 import { StagePanel } from "./StagePanels";
 import { StageActivities } from "../components/Activity";
 import { StageRail } from "../components/StageRail";
@@ -23,13 +26,14 @@ export const MONITOR_SEQ = 99;
 function LifecycleBar({ b, stages, selected, onSelect }: { b: Bundle; stages: Rec[]; selected: number; onSelect: (n: number) => void }) {
   const ms = useMarketingStudio(b.program);
   const mpct = monitorProgress(ms.marketing, ms.studio);
-  return (
-    <StageRail selected={selected} onSelect={onSelect} stages={[...stages.map((d) => {
-      const seq = v(d, "sequence") as number;
-      return { seq, name: String(v(d, "shortname") ?? d.amp_name), status: stageStatus(b, seq), pct: stageProgress(b, seq), note: `${stageProgress(b, seq)}%` };
-    }), { seq: MONITOR_SEQ, name: "Marketing & Studio", status: "Monitoring", pct: mpct, note: ms.marketing ? `${ms.marketing.leads} leads` : undefined, mark: "◎",
-      title: "Leads from the Marketing CRM and the Studio event request. Monitoring only; it does not block the lifecycle." }]} />
-  );
+  const rail = stages.map((d) => {
+    const seq = v(d, "sequence") as number;
+    return { seq, name: String(v(d, "shortname") ?? d.amp_name), status: stageStatus(b, seq), pct: stageProgress(b, seq), note: `${stageProgress(b, seq)}%` };
+  });
+  // R4: fully internal programs have no marketing, studio or CRM.
+  const monitor = isInternal(b.program) ? [] : [{ seq: MONITOR_SEQ, name: "Marketing & Studio", status: "Monitoring", pct: mpct, note: ms.marketing ? `${ms.marketing.leads} leads` : undefined, mark: "◎",
+    title: "Leads from the Marketing CRM and the Studio event request. Monitoring only; it does not block the lifecycle." }];
+  return <StageRail selected={selected} onSelect={onSelect} stages={[...rail, ...monitor]} />;
 }
 
 function KV({ label, value }: { label: string; value: React.ReactNode }) {
@@ -71,9 +75,13 @@ function Overview({ b }: { b: Bundle }) {
         <Section title="Program overview">
           <div className={st.formGrid}>
             <KV label="Program type" value={lname(p, "programtypeid")} />
-            <KV label="Route" value={choiceLabel("route", p.amp_route)} />
+            <KV label="Delivery type" value={`${choiceLabel("route", p.amp_route)}${p.amp_includesinternal ? " + internal staff" : ""}`} />
+            <KV label="Country" value={choiceLabel("country", p.amp_country)} />
+            <KV label="Course (master)" value={lname(p, "masterprogramid") ? `${lname(p, "masterprogramid")} · run ${p.amp_runnumber ?? "—"}` : ""} />
+            <KV label="Activity type" value={choiceLabel("activitytype", p.amp_activitytype)} />
             <KV label="Specialty" value={lname(p, "specialtyid")} />
             <KV label="Region" value={lname(p, "regionid")} />
+            <KV label="Market research" value={p.amp_marketresearchlink ? <LinkOut url={p.amp_marketresearchlink} text="Open" /> : ""} />
             <KV label="Dates" value={`${fmtDate(p.amp_startdate)} – ${fmtDate(p.amp_enddate)}`} />
             <KV label="Priority" value={choiceLabel("priority", p.amp_priority)} />
             <KV label="Program owner" value={lname(p, "programownerid") || ownerName(p)} />
@@ -213,6 +221,42 @@ function ActivityTab({ b }: { b: Bundle }) {
   );
 }
 
+/** R10: create the next run of this course with new dates, copying its data. */
+function RunSimilarDialog({ open, onClose, b, ref }: { open: boolean; onClose: () => void; b: Bundle; ref: Ref }) {
+  const s = useSession();
+  const nav = useNavigate();
+  const refresh = useRefreshAll();
+  const { busy, run } = useAction();
+  const [start, setStart] = useState("");
+  const [end, setEnd] = useState("");
+  const bad = !start || !end || end < start;
+  return (
+    <Dialog open={open} onOpenChange={(_, d) => !d.open && onClose()}>
+      <DialogSurface>
+        <DialogBody>
+          <DialogTitle>Run similar</DialogTitle>
+          <DialogContent style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <Text>Creates a new run of "{b.program.amp_name}" with Activity Type Old. The request, curriculum (unlocked), instructor setup, launch plan, instructor candidates and cost budget are copied; every stage starts again for review.</Text>
+            <Field label="Start date" required><Input type="date" value={start} onChange={(_, d) => setStart(d.value)} /></Field>
+            <Field label="End date" required validationMessage={start && end && end < start ? "End date cannot be before start date" : undefined}>
+              <Input type="date" value={end} onChange={(_, d) => setEnd(d.value)} />
+            </Field>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={onClose}>Cancel</Button>
+            <Button appearance="primary" disabled={busy || bad} onClick={() => run(async () => {
+              const id = await runSimilar(s, ref, b, { start, end });
+              await refresh();
+              onClose();
+              nav(`/programs/${id}`);
+            }, "New run created")}>Create run</Button>
+          </DialogActions>
+        </DialogBody>
+      </DialogSurface>
+    </Dialog>
+  );
+}
+
 export function ProgramWorkspacePage() {
   const st = useStyles();
   const { id } = useParams();
@@ -221,12 +265,15 @@ export function ProgramWorkspacePage() {
   const { data: b, isLoading, error } = useBundle(id, ref);
   const [tab, setTab] = useState("overview");
   const [sel, setSel] = useState<number>(1);
+  const [similar, setSimilar] = useState(false);
+  const s = useSession();
   useEffect(() => { if (b) setSel(Math.min(activeSeq(b), 8)); }, [b?.program.amp_programid]);
 
   if (isLoading || !ref) return <Loading />;
   if (error) return <div className={st.page}><ErrorNote error={error} /></div>;
   if (!b?.program) return <div className={st.page}><Text>Program not found.</Text></div>;
   if (entityOf(b.program) === "Conference") return <Navigate to={`/conferences/${b.program.amp_programid}`} replace />;
+  if (!canSeeProgram(s, b.program)) return <div className={st.page}><MessageBar intent="warning"><MessageBarBody>This program belongs to a country you do not have access to.</MessageBarBody></MessageBar></div>;
   const p = b.program;
   const readiness = Math.round(b.stages.reduce((s, x) => s + stageProgress(b, x.seq), 0) / Math.max(1, b.stages.length));
 
@@ -235,9 +282,15 @@ export function ProgramWorkspacePage() {
       <div><Button appearance="transparent" icon={<ArrowLeft24Regular />} onClick={() => nav("/programs")}>Programs</Button></div>
       <PageHeader
         title={`${p.amp_programcode ?? ""} · ${p.amp_name}`}
-        subtitle={[lname(p, "programtypeid"), choiceLabel("route", p.amp_route), lname(p, "regionid"), `${fmtDate(p.amp_startdate)} – ${fmtDate(p.amp_enddate)}`].filter(Boolean).join(" · ")}
-        actions={<><StatusBadge value={choiceLabel("programstatus", p.amp_programstatus)} /><Text weight="semibold">Readiness {readiness}%</Text></>}
+        subtitle={[lname(p, "programtypeid"), choiceLabel("route", p.amp_route), choiceLabel("country", p.amp_country), lname(p, "regionid"),
+          p.amp_runnumber ? `Run ${p.amp_runnumber}` : "", `${fmtDate(p.amp_startdate)} – ${fmtDate(p.amp_enddate)}`].filter(Boolean).join(" · ")}
+        actions={<>
+          {p.amp_marketresearchlink && <LinkOut url={p.amp_marketresearchlink} text="Market research" />}
+          <Button onClick={() => setSimilar(true)}>Run similar</Button>
+          <StatusBadge value={choiceLabel("programstatus", p.amp_programstatus)} /><Text weight="semibold">Readiness {readiness}%</Text>
+        </>}
       />
+      <RunSimilarDialog open={similar} onClose={() => setSimilar(false)} b={b} ref={ref} />
       <LifecycleBar b={b} stages={ref.stages} selected={sel} onSelect={(n) => { setSel(n); setTab("requirements"); }} />
       <TabList selectedValue={tab} onTabSelect={(_, d) => setTab(d.value as string)}>
         <Tab value="overview">Overview</Tab>
@@ -251,7 +304,7 @@ export function ProgramWorkspacePage() {
       {tab === "requirements" && sel === MONITOR_SEQ && <MarketingStudioMonitor program={p} />}
       {tab === "requirements" && sel !== MONITOR_SEQ && <>
         <StagePanel b={b} ref={ref} seq={sel} />
-        <StageActivities program={p} stage={b.stages.find((x) => x.seq === sel)} visits={b.visits} also={sel === 4 ? (v) => !!lid(v, "activityid") : undefined} />
+        <StageActivities program={p} stage={b.stages.find((x) => x.seq === sel)} visits={b.visits} also={sel === 4 ? (v) => !!lid(v, "activityid") : sel === 3 ? (v) => !!lid(v, "programinstructorid") : undefined} />
       </>}
       {tab === "documents" && <DocumentsTab b={b} />}
       {tab === "activity" && <ActivityTab b={b} />}

@@ -13,7 +13,9 @@ export type TableName =
   // Conference extension (CLAUDE.md §7) — shared, entity-neutral tables
   | "partner" | "workshop" | "eventday" | "permit" | "sponsorship" | "sponsorpackage" | "venueoption" | "pricelist"
   | "registration" | "registrationitem" | "attendancescan" | "surveyresponse" | "budgetline" | "quotation" | "payment"
-  | "guest";
+  | "guest"
+  // Academy requirement changes (17 Dec 2026)
+  | "masterprogram" | "financevalidation";
 
 export type StdTable = "systemuser" | "account" | "contact" | "transactioncurrency" | "environmentvariabledefinition" | "environmentvariablevalue";
 export type AnyTable = TableName | StdTable;
@@ -97,6 +99,7 @@ export const MASTER_CATEGORY: Record<string, string | string[]> = {
   roomtypeid: "Room Types",
   transporttypeid: "Transport Types",
   issuingbodyid: ["Accrediting Bodies", "Licensing Bodies"],
+  accreditationtypeid: "Accreditation Types",
 };
 export const masterCategoryMatches = (short: string, categoryValue: number | null | undefined) => {
   const cat = MASTER_CATEGORY[short];

@@ -131,6 +131,21 @@ export const demoSource: MarketingStudioSource = {
   },
 };
 
+/** Request sent to the Marketing and Studio teams when the Academy Manager approves a non-internal program (R4, R5, R11):
+ *  the program and the assets it needs (Instructor video shooting, content, script, PDF, media buying, posts, commitment…).
+ *  TODO(DEV): the Marketing and Studio apps create their campaign / event from a Power Automate flow on the program
+ *  (trigger: Greenlight Approved and Delivery Type is not Fully Internal). Until that flow exists this is a no-op; the app
+ *  records the time of the request on the program (amp_launchrequestedon). Template of the brief: TODO(BIZ) from Eng. Eslam. */
+export async function requestLaunchSupport(program: Rec, assets: string[]): Promise<void> {
+  void program; void assets;
+}
+
+/** Instructor contract approval chain (R19): operations owner submits → Dr. Hossam → Eng. Saif → instructor, operations owner in CC.
+ *  TODO(DEV): Power Automate email flow; TODO(BIZ): confirm whether Sara is a step. No-op until the flow exists. */
+export async function submitContractForApproval(programInstructor: Rec): Promise<void> {
+  void programInstructor;
+}
+
 /** The source the app reads. TODO(DEV): point this at the live Marketing CRM / Studio source. */
 export const marketingStudio: MarketingStudioSource = demoSource;
 

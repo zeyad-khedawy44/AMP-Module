@@ -208,6 +208,14 @@
         "venues": {
           "entitySetName": "amp_venues",
           "logicalName": "amp_venue"
+        },
+        "masterprograms": {
+          "entitySetName": "amp_masterprograms",
+          "logicalName": "amp_masterprogram"
+        },
+        "financevalidations": {
+          "entitySetName": "amp_financevalidations",
+          "logicalName": "amp_financevalidation"
         }
       },
       "environmentVariableName": ""

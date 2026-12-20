@@ -47,14 +47,21 @@ export async function api(method, rel, body, extraHeaders = {}) {
   const url = rel.startsWith("http") ? rel : `${ORG}/api/data/v9.2/${rel}`;
   for (let attempt = 0; attempt < 6; attempt++) {
     const t = await getToken();
-    const r = await fetch(url, {
-      method,
-      headers: {
-        Authorization: `Bearer ${t}`, Accept: "application/json", "Content-Type": "application/json; charset=utf-8",
-        "OData-MaxVersion": "4.0", "OData-Version": "4.0", ...extraHeaders,
-      },
-      body: body ? JSON.stringify(body) : undefined,
-    });
+    let r;
+    try {
+      r = await fetch(url, {
+        method,
+        headers: {
+          Authorization: `Bearer ${t}`, Accept: "application/json", "Content-Type": "application/json; charset=utf-8",
+          "OData-MaxVersion": "4.0", "OData-Version": "4.0", ...extraHeaders,
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    } catch (e) {
+      // Dropped connection: retry reads only (a write may already have gone through; build.mjs re-checks on its next run).
+      if (method === "GET" && attempt < 5) { await new Promise((s) => setTimeout(s, 5000 * (attempt + 1))); continue; }
+      throw e;
+    }
     if (r.status === 429 || r.status === 503 || (r.status >= 500 && /concurrent|locked|try again|timeout/i.test(await r.clone().text()))) {
       const wait = Number(r.headers.get("Retry-After") || 5) * 1000 * (attempt + 1);
       await new Promise((s) => setTimeout(s, wait));
