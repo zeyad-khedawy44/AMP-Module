@@ -17,7 +17,9 @@ export type TableName =
   // Academy requirement changes (17 Dec 2026)
   | "masterprogram" | "financevalidation";
 
-export type StdTable = "systemuser" | "account" | "contact" | "transactioncurrency" | "environmentvariabledefinition" | "environmentvariablevalue";
+export type StdTable = "systemuser" | "account" | "contact" | "transactioncurrency" | "environmentvariabledefinition" | "environmentvariablevalue"
+  // Marketing & Recruitment app (other team's tables; read only from this app)
+  | "cre75_courseowners" | "cre75_courseownersrecruitment" | "cre75_actions";
 export type AnyTable = TableName | StdTable;
 
 const ENTITY_SET_OVERRIDES: Record<string, string> = {
@@ -31,9 +33,13 @@ const ENTITY_SET_OVERRIDES: Record<string, string> = {
   systemuser: "systemusers",
   account: "accounts",
   contact: "contacts",
+  cre75_courseowners: "cre75_courseownerses",
+  cre75_courseownersrecruitment: "cre75_courseownersrecruitments",
+  cre75_actions: "cre75_actionses",
 };
 
-const STD = new Set<string>(["systemuser", "account", "contact", "transactioncurrency", "environmentvariabledefinition", "environmentvariablevalue"]);
+const STD = new Set<string>(["systemuser", "account", "contact", "transactioncurrency", "environmentvariabledefinition", "environmentvariablevalue",
+  "cre75_courseowners", "cre75_courseownersrecruitment", "cre75_actions"]);
 export const logical = (t: AnyTable) => (STD.has(t) ? t : `${P}_${t}`);
 export const entitySet = (t: AnyTable) => {
   const l = logical(t);

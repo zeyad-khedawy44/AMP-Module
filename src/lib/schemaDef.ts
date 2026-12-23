@@ -75,7 +75,8 @@ export const choices: Record<string, string[]> = {
   certificaterule: ["Survey only", "Survey + entry scan"],
   facultyrole: ["Instructor", "Speaker", "Chair", "Moderator", "Panelist", "Board member"],
   confirmationstatus: ["Invited", "In discussion", "Confirmed", "Declined", "Removed"], // Removed: taken off the conference with a reason (R4)
-  financecheck: ["Pending", "Completed", "Returned"], // Conference R12: Finance validation of confirmed sponsorship money
+  financecheck: ["Pending", "Completed", "Returned"],
+  coursestatus: ["Not requested", "Requested", "Created", "Failed"], // M&R integration: the flow creates the course in Marketing & Recruitment // Conference R12: Finance validation of confirmed sponsorship money
   activityoutcome: ["Follow-up", "Yes", "No"],
   // People and venues (decision 2026-12-16): one person table for everyone, typed; one venue table for venues and hotels
   // Guests and the organising team are not people master data: they are entered per conference (amp_guest, decision 2026-12-16)
@@ -123,6 +124,7 @@ export const choiceDisplay: Record<string, string> = {
   ticketstatus: "Ticket Status", deliverymode: "Delivery Mode",
   activitytype: "Activity Type", discountcategory: "Discount Category", financefunction: "Finance Function", validationstatus: "Validation Status",
   instructorpaymentstatus: "Instructor Payment Status", contractstatus: "Contract Status", financecheck: "Finance Check",
+  coursestatus: "Marketing Course Status",
 };
 
 const R: ColOpts = { req: true };
@@ -216,6 +218,18 @@ export const tables: TableDef[] = [
       ["sponsorshiptargetamount", "Sponsorship Target (Revenue)", "money"], // R13: breakdown per conference only (D2)
       ["sponsorshiptargetcount", "Sponsorship Target (Sponsors)", "int", { min: 0 }],
       ["registrationtargetamount", "Registration Target (Revenue)", "money"], // volume = registrationtarget
+      // ---- Marketing & Recruitment course (one per Academy run / conference) ----
+      ["coursename", "Marketing Course Name", "text", { len: 50 }], // = cre75_name in both course tables; leads match on it (cre75_actions.cre75_coursename is 50 long)
+      ["coursemarketingownerid", "Marketing Lead Owner", "lookup", { target: "systemuser" }],
+      ["courserecruitmentownerid", "Recruitment Lead Owner", "lookup", { target: "systemuser" }],
+      ["coursejobfamily", "Course Job Family", "text", { len: 100 }],
+      ["coursestatus", "Marketing Course Status", "choice", { set: "coursestatus" }],
+      ["courserequestedon", "Marketing Course Requested On", "dt"],
+      ["courserequestedbyid", "Marketing Course Requested By", "lookup", { target: "systemuser" }],
+      ["coursecreatedon", "Marketing Course Created On", "dt"],
+      ["courseerror", "Marketing Course Error", "memo"],
+      ["marketingcourseid", "Marketing Course", "lookup", { target: "cre75_courseowners" }], // set by the flow
+      ["recruitmentcourseid", "Recruitment Course", "lookup", { target: "cre75_courseownersrecruitment" }], // set by the flow
     ] },
   { name: "programstage", display: "Program Stage", plural: "Program Stages", audit: true, desc: "Status and progress of each lifecycle stage (8 rows per program)", primary: ["Name", 200],
     keys: [["programstage_key", "Program and Stage", ["programid", "stagedefinitionid"]]],

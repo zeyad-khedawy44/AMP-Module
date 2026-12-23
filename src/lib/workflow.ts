@@ -714,6 +714,9 @@ export async function decideLaunch(s: Session, ref: Ref, b: Bundle, decision: "G
     await openLanes(ref, b);
   } else if (decision === "Go") {
     const route = routeOf(b);
+    // M&R integration: one marketing course per run, requested after Go (closed when the course is requested).
+    if (choiceLabel("coursestatus", b.program.amp_coursestatus) !== "Created")
+      await createAssignment(ref, id, { stage: 4, action: "Request the marketing and recruitment course", key: "s4:course", dueDays: 2 });
     if (route !== "B2B") await createAssignment(ref, id, { stage: 4, action: "Run the B2C commercial route (leads, registrations, payments)", key: "s4:commercial:b2c" });
     if (route !== "B2C") await createAssignment(ref, id, { stage: 4, action: "Close the B2B opportunity (proposal, contract, value)", key: "s4:commercial:b2b" });
   } else {

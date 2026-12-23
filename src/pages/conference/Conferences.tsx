@@ -31,6 +31,7 @@ const STAGE_ACTIVITY: Record<number, (v: Rec) => boolean> = {
   8: (v) => !!lid(v, "venueoptionid") || !!lid(v, "venueid"),
 };
 import { KV, useConf, useConfRef, useConferences } from "./common";
+import { MarketingCourseCard } from "../../components/MarketingCourse";
 
 const STATUS_COLOR: Record<string, string> = { Completed: "#2F7A4D", "N/A": "#8A8886", Upcoming: "#C8C6C4" };
 
@@ -240,6 +241,7 @@ function Overview({ cb }: { cb: ConfBundle }) {
       </div>
       {followups.length > 0 && <div><Button onClick={() => nav(`/conf/followups?c=${p.amp_programid}`)}>Open follow-ups</Button></div>}
       <Targets cb={cb} />
+      <MarketingCourseCard program={p} editable={!isClosed(cb)} />
       <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit, minmax(min(380px, 100%), 1fr))", alignItems: "start" }}>
         <ConferenceDays cb={cb} />
         <Section title="What is blocking progress">

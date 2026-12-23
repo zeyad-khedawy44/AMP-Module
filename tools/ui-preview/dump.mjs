@@ -7,8 +7,11 @@ const out = process.argv[2];
 const PREFER = { Prefer: 'odata.include-annotations="*",odata.maxpagesize=500' };
 const data = {};
 for (const set of Object.keys(dataSourcesInfo)) {
-  if (!set.startsWith("amp_") && !["systemusers", "transactioncurrencies"].includes(set)) continue;
-  const filter = set === "systemusers" ? "?$select=systemuserid,fullname,internalemailaddress,domainname&$filter=systemuserid eq c9619e17-8195-f111-8075-00224882d001" : "";
+  // Marketing & Recruitment tables: course names only, and no lead personal data (counting columns only).
+  const MR = { cre75_courseownerses: "?$select=cre75_name", cre75_courseownersrecruitments: "?$select=cre75_name,cre75_jobfamily",
+    cre75_actionses: "?$select=cre75_coursename,cre75_lastcallstatus,cre75_booked,cre75_isenrolled,createdon" };
+  if (!set.startsWith("amp_") && !["systemusers", "transactioncurrencies"].includes(set) && !MR[set]) continue;
+  const filter = set === "systemusers" ? "?$select=systemuserid,fullname,internalemailaddress,domainname&$filter=systemuserid eq c9619e17-8195-f111-8075-00224882d001" : MR[set] ?? "";
   try { data[set] = (await api("GET", `${set}${filter}`, undefined, PREFER)).value; }
   catch (e) { console.log(`skip ${set}: ${String(e.message ?? e).slice(0, 80)}`); data[set] = []; }
 }

@@ -9,6 +9,7 @@ import { DataTable } from "../components/DataTable";
 import { EntityDialog, EntityForm } from "../components/EntityForm";
 import { Empty, Section, StatusBadge, fmtDate, fmtDateTime, fmtMoney, useAction, useStyles } from "../components/ui";
 import { create, list, update } from "../lib/dv";
+import { MarketingCourseCard } from "../components/MarketingCourse";
 import { usePrograms, useRefreshAll } from "../lib/hooks";
 import { bind, C, choiceLabel, choiceOptions, isPersonType, lid, lname, v, type Rec, type TableName } from "../lib/model";
 import { useSession } from "../lib/session";
@@ -19,7 +20,7 @@ import {
   afterLaneInteraction, closeLaneFollowup, financeNet, laneMissing, laneTouch, launchPlanComplete, launchPlanMissing, lockCurriculum, QA_FIELDS, READINESS_ITEMS, readinessFromEvidence, resolveIncident, routeOf, stageChecks,
   stageDone, stageStatus, submitLaunchPlan, type Bundle, type Ref,
   activeLanes, costTotals, CURRICULUM_SUMMARIES, curriculumMissing, isInternal, isWorkshop, lanesApproved, missingPrereqs, openStage,
-  possibleDuplicates, validationsDone,
+  possibleDuplicates, validationsDone, closeAssignments,
 } from "../lib/workflow";
 import {
   applyCalculatedTotals, AssetsChecklist, CandidateDialogs, CostLines, DeliveryLocation, FinanceValidation, LaunchMonitor, OfflineRegistrations,
@@ -440,6 +441,10 @@ function Stage4({ b, ref }: PanelProps) {
         )}
         {decided && <MessageBar intent="success"><MessageBarBody>Go recorded{lp?.amp_decidedon ? ` on ${fmtDateTime(lp.amp_decidedon)}` : ""}. Continue with {internal ? "4C Operational activities" : "4B Commercial"} below.</MessageBarBody></MessageBar>}
       </Section>
+      {!internal && (decided
+        ? <MarketingCourseCard program={b.program} editable onRequested={() => closeAssignments(s, b.program.amp_programid, "s4:course")}
+            note="Request it right after Go so marketing can start the campaign." />
+        : <Section title="Marketing and recruitment course"><Gate text="Record Go to request the course in Marketing & Recruitment." /></Section>)}
 
       <Section title={<span>4B · Commercial ({route}) <StatusBadge value={choiceLabel("recordstatus", comm?.amp_recordstatus)} /></span>}>
         {internal ? <MessageBar intent="info"><MessageBarBody>Not needed: fully internal programs have no marketing, CRM or commercial route. It closes automatically at Go.</MessageBarBody></MessageBar>

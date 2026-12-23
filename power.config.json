@@ -216,6 +216,18 @@
         "financevalidations": {
           "entitySetName": "amp_financevalidations",
           "logicalName": "amp_financevalidation"
+        },
+        "courseowners": {
+          "entitySetName": "cre75_courseownerses",
+          "logicalName": "cre75_courseowners"
+        },
+        "courseownersrecruitment": {
+          "entitySetName": "cre75_courseownersrecruitments",
+          "logicalName": "cre75_courseownersrecruitment"
+        },
+        "marketingleads": {
+          "entitySetName": "cre75_actionses",
+          "logicalName": "cre75_actions"
         }
       },
       "environmentVariableName": ""

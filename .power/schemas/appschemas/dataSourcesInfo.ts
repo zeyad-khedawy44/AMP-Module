@@ -5,6 +5,27 @@
  */
 
 export const dataSourcesInfo = {
+  "cre75_courseownerses": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "cre75_courseownersid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "cre75_courseownersrecruitments": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "cre75_courseownersrecruitmentid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "cre75_actionses": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "cre75_actionsid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
   "amp_masterprograms": {
     "tableId": "",
     "version": "",

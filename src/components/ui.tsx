@@ -89,7 +89,7 @@ const TONES: Record<string, FluentTone> = {
   No: "danger", Declined: "danger", "Follow-up": "warning", "In discussion": "brand", "Yes from contact": "brand", Considering: "informative", Invited: "informative",
   "Not contacted": "informative", "Not started": "informative", "Partly paid": "warning", Unpaid: "warning", "Deposit paid": "warning", Quoted: "informative", Ordered: "brand",
   Live: "success", Ended: "subtle", New: "informative", Contacted: "brand", Qualified: "brand", Registered: "success",
-  "In production": "brand", "In review": "warning", Monitoring: "brand",
+  "In production": "brand", "In review": "warning", Monitoring: "brand", Created: "success", Failed: "danger", "Not requested": "informative",
   Requested: "warning", Booked: "success", "Not needed": "subtle", Invoiced: "brand", Postponed: "warning", Refunded: "subtle",
   Cancelled: "subtle", "N/A": "subtle", Upcoming: "informative", Planned: "informative", Draft: "informative", "Not Started": "informative",
   "No-Go": "danger", High: "danger", Critical: "danger", Unavailable: "danger", Negative: "danger", Rejected: "danger", Lost: "danger", Blocked: "danger",
