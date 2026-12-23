@@ -95,8 +95,9 @@ export async function requestCourse(userId: string, program: Rec, req: CourseReq
   const st = courseStatus(program);
   if (st === "Created") throw new RuleError("The marketing course already exists for this program.");
   if (st === "Requested") throw new RuleError("The marketing course has already been requested; wait for the flow to create it.");
-  if (!req.marketingOwnerId) throw new RuleError("Select the marketing lead owner.");
-  if (!req.recruitmentOwnerId) throw new RuleError("Select the recruitment lead owner.");
+  const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!GUID.test(String(req.marketingOwnerId ?? ""))) throw new RuleError("Select the marketing lead owner from the list.");
+  if (!GUID.test(String(req.recruitmentOwnerId ?? ""))) throw new RuleError("Select the recruitment lead owner from the list.");
   if (!cleanName(req.jobFamily)) throw new RuleError("Enter the job family for the recruitment course.");
   // Check against the latest data, not what the screen loaded earlier.
   const fresh = ex ?? (await loadExistingCourses());

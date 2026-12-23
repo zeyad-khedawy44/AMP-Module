@@ -14,6 +14,9 @@ import {
   useExistingCourses, useLeadStats,
 } from "../lib/integrations/marketingCourse";
 
+type Owner = { id: string; name: string };
+const ownerOf = (p: Rec, short: string): Owner | null => { const id = lid(p, short); return id ? { id, name: lname(p, short) } : null; };
+
 export function MarketingCourseCard({ program, editable, onRequested, note }: {
   program: Rec; editable: boolean; onRequested?: () => Promise<unknown>; note?: string;
 }) {
@@ -28,13 +31,14 @@ export function MarketingCourseCard({ program, editable, onRequested, note }: {
   const leads = useLeadStats(program.amp_coursename, status === "Created");
 
   const [name, setName] = useState("");
-  const [mkOwner, setMkOwner] = useState<string | null>(null);
-  const [rcOwner, setRcOwner] = useState<string | null>(null);
+  // Lookup pickers work with { id, name }; only the id is sent to Dataverse.
+  const [mkOwner, setMkOwner] = useState<Owner | null>(null);
+  const [rcOwner, setRcOwner] = useState<Owner | null>(null);
   const [jobFamily, setJobFamily] = useState("");
   useEffect(() => {
     setName(program.amp_coursename || suggestCourseName(program));
-    setMkOwner(lid(program, "coursemarketingownerid") ?? null);
-    setRcOwner(lid(program, "courserecruitmentownerid") ?? null);
+    setMkOwner(ownerOf(program, "coursemarketingownerid"));
+    setRcOwner(ownerOf(program, "courserecruitmentownerid"));
     setJobFamily(program.amp_coursejobfamily ?? "");
   }, [program.amp_programid, program.amp_coursestatus]);
 
@@ -51,7 +55,7 @@ export function MarketingCourseCard({ program, editable, onRequested, note }: {
   const after = async () => { await qc.invalidateQueries({ queryKey: ["mr"] }); await refresh(); };
 
   const submit = () => run(async () => {
-    await requestCourse(s.userId, program, { name, marketingOwnerId: mkOwner ?? "", recruitmentOwnerId: rcOwner ?? "", jobFamily });
+    await requestCourse(s.userId, program, { name, marketingOwnerId: mkOwner?.id ?? "", recruitmentOwnerId: rcOwner?.id ?? "", jobFamily });
     await onRequested?.();
     await after();
   }, "Course requested — the flow will create it in Marketing & Recruitment");
@@ -110,15 +114,15 @@ export function MarketingCourseCard({ program, editable, onRequested, note }: {
               </Combobox>
             </FField>
             <FField label="Marketing lead owner" required>
-              <FieldInput f={field("program", "coursemarketingownerid")} value={mkOwner} onChange={(x) => setMkOwner((x as string) || null)} />
+              <FieldInput f={field("program", "coursemarketingownerid")} value={mkOwner} onChange={(x) => setMkOwner((x as Owner | null) ?? null)} />
             </FField>
             <FField label="Recruitment lead owner" required>
-              <FieldInput f={field("program", "courserecruitmentownerid")} value={rcOwner} onChange={(x) => setRcOwner((x as string) || null)} />
+              <FieldInput f={field("program", "courserecruitmentownerid")} value={rcOwner} onChange={(x) => setRcOwner((x as Owner | null) ?? null)} />
             </FField>
           </div>
           {ex.error && <Text size={200} className={st.muted}>The existing course names could not be read; the flow will still check the name before creating it.</Text>}
           <div style={{ display: "flex", gap: 8 }}>
-            <Button appearance="primary" disabled={busy || !chk.ok || !mkOwner || !rcOwner || !cleanName(jobFamily) || ex.isLoading} onClick={submit}>
+            <Button appearance="primary" disabled={busy || !chk.ok || !mkOwner?.id || !rcOwner?.id || !cleanName(jobFamily) || ex.isLoading} onClick={submit}>
               {status === "Failed" ? "Request again" : "Request course"}
             </Button>
           </div>

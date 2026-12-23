@@ -67,6 +67,7 @@ export function getClient() {
       (db[set] ??= []).push(row); return ok({ ...row });
     },
     async updateRecordAsync(set: string, id: string, rec: any) {
+      console.info("[mock] update", set, JSON.stringify(rec)); // visible to the smoke scripts
       const r = (db[set] ?? []).find((x) => x[pkOf(set)] === id); if (r) Object.assign(r, applyBinds(set, rec)); return ok({ ...r });
     },
     async deleteRecordAsync(set: string, id: string) { db[set] = (db[set] ?? []).filter((x) => x[pkOf(set)] !== id); return ok(undefined); },

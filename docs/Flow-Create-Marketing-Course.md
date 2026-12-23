@@ -169,7 +169,7 @@ The user then sees the reason on the card and can press **Request again**.
 | Cc | The program owner; the person who requested the course; and the addresses in the environment variable **Marketing course notification emails** (`amp_CourseNotificationEmails`, separated by `;` or `,`) |
 
 - For the environment variable, use `replace(parameters('Marketing course notification emails (amp_CourseNotificationEmails)'), ',', ';')`.
-- If the variable is empty, send to the owners only. It is empty now; TODO(BIZ): fill it at go-live.
+- The variable must always have a value: Power Automate refuses to save or run a flow whose environment variable is empty. In DT New it holds the tester's email for now (current value, not in the solution). TODO(BIZ): replace it with the real list at go-live.
 
 **"Course created" email**
 
