@@ -354,3 +354,14 @@ a { color: inherit; }
 .mk-tasks li.is-done .mk-task-name { color: var(--ds-color-text-secondary); }
 .mk-task-sub { display: block; font-size: 12px; color: var(--ds-color-text-secondary); }
 @media (max-width: 700px) { .mk-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Marketing course card (two-step request status) and payments bar (components/MarketingCourse.tsx) */
+.mk-steps.mk-steps-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mk-bar-split { overflow: hidden; }
+.mk-bar-split .mk-bar-fill { border-radius: var(--ds-radius-pill) 0 0 var(--ds-radius-pill); }
+.mk-bar-part { position: absolute; top: 0; bottom: 0; background: var(--ds-status-pending-text); opacity: .55; }
+.mk-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--ds-color-text-secondary); }
+.mk-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.mk-dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.mk-dot-paid { background: var(--ds-color-primary); }
+.mk-dot-part { background: var(--ds-status-pending-text); opacity: .55; }
+.mk-dot-open { background: var(--ds-color-surface-recessed); border: 1px solid var(--ds-color-border); }

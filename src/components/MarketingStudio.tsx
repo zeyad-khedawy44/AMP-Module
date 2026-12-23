@@ -1,97 +1,33 @@
-// Read-only monitor of the Marketing CRM (leads) and the Studio (event request, assets, tasks) for one program.
-// Shared by the Academy workspace and Conference stage 12. Data comes from lib/integrations/marketingStudio.
+// Read-only monitor for one program: Marketing & Recruitment leads and registration payments (live, components/MarketingCourse)
+// and the Studio event request (demo until the Studio link is built). Shared by the Academy workspace and Conference stage 12.
 import { MessageBar, MessageBarBody, Text } from "@fluentui/react-components";
 import { DataTable } from "./DataTable";
 import { Loading, Section, Stat, StatusBadge, fmtDate, fmtDateTime, useStyles } from "./ui";
-import { useMarketingStudio, type MarketingSnapshot, type RequestStatus, type StudioSnapshot } from "../lib/integrations/marketingStudio";
+import { useMarketingStudio, type RequestStatus, type StudioSnapshot } from "../lib/integrations/marketingStudio";
+import { MarketingCourseMonitor } from "./MarketingCourse";
 import type { Rec } from "../lib/model";
 
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
 const STEPS: RequestStatus[] = ["Requested", "Accepted", "In production", "Delivered"];
 
 export function MarketingStudioMonitor({ program }: { program: Rec }) {
-  const { marketing, studio, isLoading, live } = useMarketingStudio(program);
-  if (isLoading || !marketing || !studio) return <Loading label="Loading Marketing and Studio…" />;
+  const { studio, isLoading, live } = useMarketingStudio(program);
   return (
     <>
-      {!live && (
-        <MessageBar intent="info">
-          <MessageBarBody>
-            <b>Demo data.</b> Creating a program will create its lead-tracking program in the Marketing CRM and its event in the Studio app; once that link is built, this page shows their live figures.
-          </MessageBarBody>
-        </MessageBar>
+      <MarketingCourseMonitor program={program} />
+      {isLoading || !studio ? <Loading label="Loading Studio…" /> : (
+        <>
+          {!live && (
+            <MessageBar intent="info">
+              <MessageBarBody>
+                <b>Studio: demo data.</b> The Studio event request below is sample data until the Studio app link is built.
+              </MessageBarBody>
+            </MessageBar>
+          )}
+          <StudioSection s={studio} />
+        </>
       )}
-      <MarketingSection m={marketing} />
-      <StudioSection s={studio} />
     </>
-  );
-}
-
-function MarketingSection({ m }: { m: MarketingSnapshot }) {
-  const st = useStyles();
-  const start = Date.parse(m.startDate), end = Date.parse(m.endDate);
-  const dur = Math.max(1, Math.round((end - start) / 86_400_000));
-  const elapsed = Math.max(0, Math.min(dur, Math.round((Date.now() - start) / 86_400_000)));
-  const targetToDate = Math.round((m.leadTarget * elapsed) / dur);
-  const behind = m.leads < targetToDate;
-  const maxDay = Math.max(1, ...m.days.map((d) => d.leads));
-  const maxSrc = Math.max(1, ...m.sources.map((x) => x.leads));
-  return (
-    <Section title={<>Marketing CRM · leads <StatusBadge value={m.status} /></>}
-      actions={<Text size={200} className={st.muted}>{m.campaignName} · {m.crmProgramId} · synced {fmtDateTime(m.syncedOn)}</Text>}>
-      <div className={st.grid}>
-        <Stat label="Leads generated" value={m.leads} hint={`Target ${m.leadTarget} · to date ${targetToDate}`} tone={behind ? "warning" : "success"} />
-        <Stat label="New today" value={m.leadsToday} />
-        <Stat label="Qualified" value={m.qualified} hint={`${pct(m.qualified, m.leads)}% of leads`} />
-        <Stat label="Registered" value={m.registrations} hint={`Target ${m.registrationTarget}`} tone={m.registrations >= m.registrationTarget ? "success" : undefined} />
-        <Stat label="Lead → registration" value={`${pct(m.registrations, m.leads)}%`} />
-      </div>
-      <div className="mk-pace">
-        <div className="mk-pace-head">
-          <span>Campaign {fmtDate(m.startDate)} – {fmtDate(m.endDate)} · day {elapsed} of {dur}</span>
-          <b className={behind ? "is-behind" : "is-ahead"}>{behind ? `${targetToDate - m.leads} leads behind plan` : "On or ahead of plan"}</b>
-        </div>
-        <div className="mk-bar" role="img" aria-label={`${m.leads} of ${m.leadTarget} leads; plan to date ${targetToDate}`}>
-          <span className="mk-bar-fill" style={{ width: `${Math.min(100, pct(m.leads, m.leadTarget))}%` }} />
-          <span className="mk-bar-mark" style={{ left: `${Math.min(100, pct(targetToDate, m.leadTarget))}%` }} title="Plan to date" />
-        </div>
-      </div>
-      <div className={st.grid2}>
-        <div>
-          <Text weight="semibold">Leads per day · last 14 days</Text>
-          <div className="mk-cols" role="img" aria-label="Leads per day for the last 14 days">
-            {m.days.map((d) => (
-              <div key={d.date} className="mk-col" title={`${fmtDate(d.date)}: ${d.leads} leads, ${d.registrations} registered`}>
-                <span className="mk-col-n">{d.leads || ""}</span>
-                <span className="mk-col-bar" style={{ height: `${(d.leads / maxDay) * 100}%` }} />
-                <span className="mk-col-d">{new Date(d.date + "T00:00:00").getDate()}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-        <div>
-          <Text weight="semibold">Leads by source</Text>
-          <div className="mk-rows">
-            {m.sources.map((x) => (
-              <div key={x.source} className="mk-row">
-                <span>{x.source}</span>
-                <span className="mk-row-track"><span style={{ width: `${(x.leads / maxSrc) * 100}%` }} /></span>
-                <b>{x.leads}</b>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-      <Text weight="semibold">Latest leads</Text>
-      <DataTable rows={m.recent} rowKey={(r) => r.name + r.createdOn} empty="No leads yet."
-        columns={[
-          { key: "n", label: "Lead", render: (r) => r.name },
-          { key: "s", label: "Source", render: (r) => r.source },
-          { key: "st", label: "Status", render: (r) => <StatusBadge value={r.status} /> },
-          { key: "o", label: "Owner", render: (r) => r.owner },
-          { key: "d", label: "Received", render: (r) => fmtDateTime(r.createdOn), sortValue: (r) => r.createdOn },
-        ]} />
-    </Section>
   );
 }
 

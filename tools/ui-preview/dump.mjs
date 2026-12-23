@@ -9,7 +9,7 @@ const data = {};
 for (const set of Object.keys(dataSourcesInfo)) {
   // Marketing & Recruitment tables: course names only, and no lead personal data (counting columns only).
   const MR = { cre75_courseownerses: "?$select=cre75_name", cre75_courseownersrecruitments: "?$select=cre75_name,cre75_jobfamily",
-    cre75_actionses: "?$select=cre75_coursename,cre75_lastcallstatus,cre75_booked,cre75_isenrolled,createdon" };
+    cre75_actionses: "?$select=cre75_name,cre75_coursename,cre75_lastcallstatus,cre75_booked,cre75_isenrolled,cre75_leadsource,cre75_leadsoursekind,_cre75_leadownermarketing_value,_amp_marketingcourseid_value,createdon&$filter=startswith(cre75_name,%27AMP%20Test%20Lead%27)" };
   if (!set.startsWith("amp_") && !["systemusers", "transactioncurrencies"].includes(set) && !MR[set]) continue;
   const filter = set === "systemusers" ? "?$select=systemuserid,fullname,internalemailaddress,domainname&$filter=systemuserid eq c9619e17-8195-f111-8075-00224882d001" : MR[set] ?? "";
   try { data[set] = (await api("GET", `${set}${filter}`, undefined, PREFER)).value; }

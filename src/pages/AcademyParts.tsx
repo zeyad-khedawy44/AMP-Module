@@ -14,6 +14,7 @@ import { Empty, Section, Stat, StatusBadge, fmtDate, fmtDateTime, fmtMoney, useA
 import { get, update, useTable } from "../lib/dv";
 import { useRefreshAll } from "../lib/hooks";
 import { submitContractForApproval, useMarketingStudio } from "../lib/integrations/marketingStudio";
+import { courseStatus, useCourseLeads } from "../lib/integrations/marketingCourse";
 import { printHtml } from "../lib/conference/print";
 import { bind, C, choiceLabel, choiceOptions, choiceValue, inEntity, lid, lname, type Rec } from "../lib/model";
 import { useSession } from "../lib/session";
@@ -93,19 +94,22 @@ export function AssetsChecklist({ b, editable }: { b: Bundle; editable: boolean 
 // ---- R21: live leads from the CRM and studio asset tracking (replaces the manual leads board) ----------------
 export function LaunchMonitor({ b }: { b: Bundle }) {
   const st = useStyles();
-  const { marketing: m, studio, live } = useMarketingStudio(b.program);
+  const { studio, live } = useMarketingStudio(b.program);
+  const leads = useCourseLeads(b.program);
   if (isInternal(b.program)) return null;
+  const m = leads.data;
+  const created = courseStatus(b.program) === "Created";
   const wanted = requiredAssets(b.program);
   const match = (name: string) => studio?.assets.find((a) => a.name.toLowerCase().includes(name.toLowerCase().split(" ")[0]) || name.toLowerCase().includes(a.name.toLowerCase().split(" ")[0]));
   return (
     <Section title="Leads and studio assets">
-      {!live && <MessageBar intent="info"><MessageBarBody>Demo data until the Marketing CRM and Studio links are live. Leads are no longer entered by hand.</MessageBarBody></MessageBar>}
       <div className={st.grid}>
-        <Stat label="Leads generated" value={m?.leads ?? "—"} />
-        <Stat label="Qualified" value={m?.qualified ?? "—"} />
-        <Stat label="Registered" value={m?.registrations ?? "—"} />
-        <Stat label="Lead target" value={m?.leadTarget ?? "—"} />
+        <Stat label="Leads" value={m?.total ?? "—"} hint={created ? "Marketing & Recruitment" : "Request the marketing course first"} />
+        <Stat label="Reached" value={m?.reached ?? "—"} />
+        <Stat label="Enrolled" value={m?.enrolled ?? "—"} />
+        <Stat label="Lead target" value={b.program.amp_leadtarget ?? "—"} />
       </div>
+      {!live && <MessageBar intent="info"><MessageBarBody>The studio assets below are demo data until the Studio link is live. Leads come from Marketing & Recruitment and are not entered by hand.</MessageBarBody></MessageBar>}
       <DataTable<{ name: string }> rows={(wanted.length ? wanted : (studio?.assets ?? []).map((a) => a.name)).map((name) => ({ name }))} rowKey={(r) => r.name}
         empty="No assets requested."
         columns={[

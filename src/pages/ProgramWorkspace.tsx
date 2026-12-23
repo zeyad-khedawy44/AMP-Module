@@ -17,6 +17,7 @@ import { StageActivities } from "../components/Activity";
 import { StageRail } from "../components/StageRail";
 import { MarketingStudioMonitor } from "../components/MarketingStudio";
 import { monitorProgress, useMarketingStudio } from "../lib/integrations/marketingStudio";
+import { useCourseLeads } from "../lib/integrations/marketingCourse";
 
 const STATUS_COLOR: Record<string, string> = { Completed: "#2F7A4D", "N/A": "#8A8886", Active: "", Upcoming: "#C8C6C4" };
 
@@ -25,14 +26,15 @@ export const MONITOR_SEQ = 99;
 
 function LifecycleBar({ b, stages, selected, onSelect }: { b: Bundle; stages: Rec[]; selected: number; onSelect: (n: number) => void }) {
   const ms = useMarketingStudio(b.program);
-  const mpct = monitorProgress(ms.marketing, ms.studio);
+  const leads = useCourseLeads(b.program).data;
+  const mpct = monitorProgress(leads?.total, Number(b.program.amp_leadtarget) || 0, ms.studio);
   const rail = stages.map((d) => {
     const seq = v(d, "sequence") as number;
     return { seq, name: String(v(d, "shortname") ?? d.amp_name), status: stageStatus(b, seq), pct: stageProgress(b, seq), note: `${stageProgress(b, seq)}%` };
   });
   // R4: fully internal programs have no marketing, studio or CRM.
-  const monitor = isInternal(b.program) ? [] : [{ seq: MONITOR_SEQ, name: "Marketing & Studio", status: "Monitoring", pct: mpct, note: ms.marketing ? `${ms.marketing.leads} leads` : undefined, mark: "◎",
-    title: "Leads from the Marketing CRM and the Studio event request. Monitoring only; it does not block the lifecycle." }];
+  const monitor = isInternal(b.program) ? [] : [{ seq: MONITOR_SEQ, name: "Marketing & Studio", status: "Monitoring", pct: mpct, note: leads ? `${leads.total} leads` : undefined, mark: "◎",
+    title: "Leads from Marketing & Recruitment, registration payments and the Studio event request. Monitoring only; it does not block the lifecycle." }];
   return <StageRail selected={selected} onSelect={onSelect} stages={[...rail, ...monitor]} />;
 }
 

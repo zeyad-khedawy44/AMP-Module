@@ -156,10 +156,10 @@ export function useMarketingStudio(program?: Rec) {
   return { marketing: m.data, studio: s.data, isLoading: m.isLoading || s.isLoading, live: marketingStudio.live };
 }
 
-/** One number for the stage card: half lead pacing against target, half Studio tasks done. */
-export function monitorProgress(m?: MarketingSnapshot, s?: StudioSnapshot): number {
-  if (!m || !s) return 0;
-  const leadPct = Math.min(1, m.leads / Math.max(1, m.leadTarget));
+/** One number for the stage card: half leads against the program's lead target (live), half Studio tasks done. */
+export function monitorProgress(leads: number | undefined, leadTarget: number, s?: StudioSnapshot): number {
+  if (leads == null || !s) return 0;
+  const leadPct = leadTarget > 0 ? Math.min(1, leads / leadTarget) : 0;
   const taskPct = s.tasks.filter((t) => t.done).length / Math.max(1, s.tasks.length);
   return Math.round(((leadPct + taskPct) / 2) * 100);
 }

@@ -121,27 +121,134 @@ export async function resetCourseRequest(program: Rec) {
   await update("program", program.amp_programid, { amp_coursestatus: C("coursestatus", "Not requested") });
 }
 
-// ---- Lead numbers from the Marketing & Recruitment leads table (cre75_actions) ----------
+// ---- Lead monitoring from the Marketing & Recruitment leads table (cre75_actions) --------
 const BOOKED = 431350000; // cre75_booked = Booked
-export interface LeadStats { total: number; reached: number; notReached: number; booked: number; enrolled: number; lastLeadOn?: string }
+const FV = "@OData.Community.Display.V1.FormattedValue";
+const DAY = 86_400_000;
+/** Calendar day in the user's own time zone (not UTC), so "today" matches what the user sees. */
+const dayIso = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
-export async function leadStats(courseName: string): Promise<LeadStats> {
-  const rows = await list("cre75_actions", {
-    select: ["cre75_lastcallstatus", "cre75_booked", "cre75_isenrolled", "createdon"],
-    filter: `cre75_coursename eq '${odataStr(courseName)}'`,
+export interface CourseLead { id: string; name: string; source: string; call: string; booked: boolean; enrolled: boolean; owner: string; createdOn: string; linked: boolean }
+export interface CourseLeads {
+  total: number; today: number; reached: number; notReached: number; notCalled: number; booked: number; enrolled: number;
+  linked: number; byNameOnly: number; lastLeadOn?: string;
+  days: { date: string; leads: number }[]; sources: { source: string; leads: number }[]; recent: CourseLead[];
+}
+
+/**
+ * Leads of the program's course in the Marketing & Recruitment leads table (cre75_actions).
+ * A lead belongs to the course through the lookup amp_marketingcourseid (added 23 Dec 2026) or, for older leads
+ * that only carry the text, through cre75_coursename = the course name.
+ */
+export async function loadCourseLeads(program: Rec): Promise<CourseLeads> {
+  const courseId: string | undefined = program._amp_marketingcourseid_value ?? undefined;
+  const name = cleanName(program.amp_coursename);
+  const parts = [courseId ? `_amp_marketingcourseid_value eq ${courseId}` : "", name ? `cre75_coursename eq '${odataStr(name)}'` : ""].filter(Boolean);
+  const rows = parts.length ? await list("cre75_actions", {
+    select: ["cre75_actionsid", "cre75_name", "createdon", "cre75_lastcallstatus", "cre75_booked", "cre75_isenrolled", "cre75_leadsource", "cre75_leadsoursekind", "_cre75_leadownermarketing_value", "_amp_marketingcourseid_value"],
+    filter: parts.length > 1 ? `(${parts.join(" or ")})` : parts[0],
+    orderBy: ["createdon desc"],
+  }) : [];
+  const leads: CourseLead[] = rows.map((r) => ({
+    id: r.cre75_actionsid,
+    name: r.cre75_name ?? "",
+    source: String(r[`cre75_leadsoursekind${FV}`] ?? r.cre75_leadsource ?? "").trim() || "Not set",
+    call: String(r[`cre75_lastcallstatus${FV}`] ?? ""),
+    booked: Number(r.cre75_booked) === BOOKED,
+    enrolled: r.cre75_isenrolled === true,
+    owner: r[`_cre75_leadownermarketing_value${FV}`] ?? "",
+    createdOn: String(r.createdon ?? ""),
+    linked: !!courseId && r._amp_marketingcourseid_value === courseId,
+  }));
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const t0 = today.getTime();
+  const days = Array.from({ length: 14 }, (_, i) => {
+    const d = dayIso(t0 - (13 - i) * DAY);
+    return { date: d, leads: leads.filter((l) => l.createdOn && dayIso(Date.parse(l.createdOn)) === d).length };
   });
-  const callLabel = (r: Rec) => String(r["cre75_lastcallstatus@OData.Community.Display.V1.FormattedValue"] ?? r.cre75_lastcallstatus ?? "");
-  const last = rows.map((r) => String(r.createdon ?? "")).filter(Boolean).sort().pop();
+  const bySource = new Map<string, number>();
+  leads.forEach((l) => bySource.set(l.source, (bySource.get(l.source) ?? 0) + 1));
   return {
-    total: rows.length,
-    reached: rows.filter((r) => /^reached$/i.test(callLabel(r))).length,
-    notReached: rows.filter((r) => /not reached/i.test(callLabel(r))).length,
-    booked: rows.filter((r) => Number(r.cre75_booked) === BOOKED).length,
-    enrolled: rows.filter((r) => r.cre75_isenrolled === true).length,
-    lastLeadOn: last,
+    total: leads.length,
+    today: leads.filter((l) => l.createdOn && Date.parse(l.createdOn) >= t0).length,
+    reached: leads.filter((l) => /^reached$/i.test(l.call)).length,
+    notReached: leads.filter((l) => /not reached/i.test(l.call)).length,
+    notCalled: leads.filter((l) => !l.call).length,
+    booked: leads.filter((l) => l.booked).length,
+    enrolled: leads.filter((l) => l.enrolled).length,
+    linked: leads.filter((l) => l.linked).length,
+    byNameOnly: leads.filter((l) => !l.linked).length,
+    lastLeadOn: leads[0]?.createdOn || undefined,
+    days,
+    sources: [...bySource].map(([source, n]) => ({ source, leads: n })).sort((a, b) => b.leads - a.leads),
+    recent: leads.slice(0, 10),
   };
 }
 
-export function useLeadStats(courseName: string | undefined, enabled: boolean) {
-  return useQuery({ queryKey: ["mr", "leads", courseName], queryFn: () => leadStats(courseName!), enabled: enabled && !!courseName, staleTime: 60_000 });
+export function useCourseLeads(program: Rec | undefined) {
+  const on = !!program && courseStatus(program) === "Created";
+  return useQuery({
+    queryKey: ["mr", "leads", program?.amp_programid, program?._amp_marketingcourseid_value, program?.amp_coursename],
+    queryFn: () => loadCourseLeads(program!), enabled: on, staleTime: 60_000,
+  });
+}
+
+/** Lead pacing against the program's lead target over the campaign window (program columns). */
+export function leadPacing(program: Rec, leads: number) {
+  const target = Number(program.amp_leadtarget) || 0;
+  if (!target) return null;
+  const startIso = program.amp_campaignstartdate ?? program.amp_courserequestedon ?? program.amp_coursecreatedon;
+  const start = startIso ? Date.parse(String(startIso).slice(0, 10) + "T00:00:00") : NaN;
+  const duration = Number(program.amp_campaigndurationdays) || 0;
+  if (isNaN(start) || !duration) return { target, toDate: target, elapsed: 0, duration: 0, behind: leads < target, start: undefined as string | undefined, end: undefined as string | undefined };
+  const elapsed = Math.max(0, Math.min(duration, Math.round((Date.now() - start) / DAY)));
+  const toDate = Math.round((target * elapsed) / duration);
+  return { target, toDate, elapsed, duration, behind: leads < toDate, start: dayIso(start), end: dayIso(start + duration * DAY) };
+}
+
+// ---- Payments of the program's registrations (amp_registration) -------------------------------
+export interface PaymentGroup { count: number; due: number; paid: number; remaining: number }
+export interface PaymentSummary {
+  registrations: number; expected: number; collected: number; outstanding: number; collectedPct: number;
+  paid: PaymentGroup; partly: PaymentGroup; unpaid: PaymentGroup; complimentary: PaymentGroup; refunded: PaymentGroup;
+  partlyRows: { id: string; name: string; due: number; paid: number; remaining: number; status: string }[];
+}
+const n0 = (x: unknown) => (x == null || x === "" ? 0 : Number(x) || 0);
+
+/** Due = amount due, else course price − discount. Remaining = stored remaining, else due − paid. */
+export function paymentSummary(regs: Rec[]): PaymentSummary {
+  const g = (): PaymentGroup => ({ count: 0, due: 0, paid: 0, remaining: 0 });
+  const out = { paid: g(), partly: g(), unpaid: g(), complimentary: g(), refunded: g() };
+  const partlyRows: PaymentSummary["partlyRows"] = [];
+  for (const r of regs) {
+    const due = r.amp_amountdue != null ? n0(r.amp_amountdue) : Math.max(0, n0(r.amp_coursefee) - n0(r.amp_discountamount));
+    const paid = n0(r.amp_amountpaid);
+    const remaining = r.amp_remaining != null ? Math.max(0, n0(r.amp_remaining)) : Math.max(0, due - paid);
+    let status = choiceLabel("registrationpaymentstatus", r.amp_paymentstatus);
+    if (!status) status = due > 0 && paid >= due ? "Paid" : paid > 0 ? "Partly paid" : "Unpaid";
+    const key = status === "Paid" ? "paid" : status === "Partly paid" ? "partly" : status === "Complimentary" ? "complimentary" : status === "Refunded" ? "refunded" : "unpaid";
+    const grp = out[key];
+    grp.count++; grp.due += due; grp.paid += paid; grp.remaining += key === "complimentary" || key === "refunded" ? 0 : remaining;
+    if (key === "partly") partlyRows.push({ id: r.amp_registrationid, name: r.amp_name ?? "", due, paid, remaining, status });
+  }
+  const live = [out.paid, out.partly, out.unpaid];
+  const expected = live.reduce((t, x) => t + x.due, 0);
+  const collected = live.reduce((t, x) => t + x.paid, 0);
+  const outstanding = live.reduce((t, x) => t + x.remaining, 0);
+  return {
+    registrations: regs.length, expected, collected, outstanding,
+    collectedPct: expected > 0 ? Math.round((collected / expected) * 100) : 0,
+    ...out, partlyRows: partlyRows.sort((a, b) => b.remaining - a.remaining),
+  };
+}
+
+export function useProgramRegistrations(programId: string | undefined) {
+  return useQuery({
+    queryKey: ["dv", "registration", "payments", programId],
+    queryFn: () => list("registration", {
+      filter: `_amp_programid_value eq ${programId} and statecode eq 0`,
+      select: ["amp_registrationid", "amp_name", "amp_amountdue", "amp_amountpaid", "amp_remaining", "amp_coursefee", "amp_discountamount", "amp_paymentstatus", "amp_source"],
+    }),
+    enabled: !!programId, staleTime: 30_000,
+  });
 }
